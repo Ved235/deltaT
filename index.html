@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BlueProx — Cross-Platform Bluetooth LE Proximity</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <span class="ring r1"></span>
+          <span class="ring r2"></span>
+          <span class="dot"></span>
+        </div>
+        <div>
+          <h1>BlueProx</h1>
+          <p class="subtitle">Cross-Platform Bluetooth LE Laptop Proximity (macOS &amp; Windows)</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="txBadge" class="badge">
+          <span class="badge-dot"></span>
+          <span id="txBadgeText">Beacon: Starting...</span>
+        </div>
+        <div id="rxBadge" class="badge">
+          <span class="badge-dot"></span>
+          <span id="rxBadgeText">Scanner: Starting...</span>
+        </div>
+      </div>
+    </header>
+
+    <div id="warningBanner" class="banner banner-warn hidden" role="alert">
+      <strong id="warningTitle">Bluetooth Notice:</strong>
+      <span id="warningMessage"></span>
+    </div>
+
+    <main class="grid-layout">
+      <!-- Left Column: Live Proximity Radar + Telemetry -->
+      <div class="left-col">
+        <section class="card radar-card">
+          <div class="card-header">
+            <div>
+              <h2 id="targetTitle">Waiting for Peer Laptop...</h2>
+              <span class="card-meta" id="targetMeta">Run BlueProx on your 2nd laptop, or click any BLE device on the right</span>
+            </div>
+            <button id="autoLockBtn" class="btn btn-sm btn-ghost" title="Automatically lock onto another laptop running BlueProx">
+              Auto-Lock Peer
+            </button>
+          </div>
+
+          <div class="radar-stage">
+            <canvas id="radarCanvas" width="350" height="350"></canvas>
+            <div class="radar-readout">
+              <div id="zoneLabel" class="zone-label zone-none">SCANNING</div>
+              <div id="distanceEstimate" class="distance-value">-- m</div>
+              <div id="rssiReadout" class="snr-sub">RSSI: -- dBm</div>
+            </div>
+          </div>
+
+          <div class="metrics-row">
+            <div class="metric-box">
+              <span class="metric-label">Kalman RSSI</span>
+              <span class="metric-value" id="metricFiltered">-- dBm</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Raw RSSI</span>
+              <span class="metric-value" id="metricRaw">-- dBm</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Adv Rate</span>
+              <span class="metric-value" id="metricRate">0.0 pkt/s</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">This Laptop</span>
+              <span class="metric-value" id="metricSelf">--</span>
+            </div>
+          </div>
+
+          <div class="cal-box">
+            <div class="slider-header">
+              <span class="field-label">2-Point RSSI Calibration</span>
+              <span class="slider-val" id="calLabel">0.5m = -49 dBm • 3m = -69 dBm</span>
+            </div>
+            <div class="cal-buttons">
+              <button id="calCloseBtn" class="btn btn-sm btn-ghost" disabled>
+                Set Close (0.5m)
+              </button>
+              <button id="calFarBtn" class="btn btn-sm btn-ghost" disabled>
+                Set Far (3.0m)
+              </button>
+              <button id="calResetBtn" class="btn btn-sm btn-ghost">
+                Reset
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Live RSSI History + Nearby BLE Devices -->
+      <div class="right-col">
+        <section class="card chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Bluetooth Signal Strength History (30s)</h2>
+              <span class="card-meta">Cyan curve = Multipath-trimmed Kalman RSSI &nbsp;•&nbsp; Gray dots = Raw BLE packets</span>
+            </div>
+          </div>
+          <canvas id="historyCanvas" width="640" height="175"></canvas>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Discovered Bluetooth LE Devices</h2>
+              <span class="card-meta">Peer laptops running BlueProx appear at the top automatically — or click any device to track</span>
+            </div>
+            <span id="deviceCountPill" class="pill">0 nearby</span>
+          </div>
+
+          <div id="deviceList" class="device-list">
+            <p class="hint-text">Scanning Bluetooth LE airwaves...</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
