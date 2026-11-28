@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_celestial._tcp</string>
+		<string>_celestial._udp</string>
+	</array>
+	<key>NSNearbyInteractionAllowOnceUsageDescription</key>
+	<string>Celestial measures the distance to your partner phone with Ultra-Wideband. The distance bends time on the ship.</string>
+	<key>NSNearbyInteractionUsageDescription</key>
+	<string>Celestial measures the distance to your partner phone with Ultra-Wideband. The distance bends time on the ship.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>KenneyFuture.ttf</string>
+		<string>KenneyFutureNarrow.ttf</string>
+	</array>
+</dict>
+</plist>
