@@ -1,8 +1,8 @@
 import AVFoundation
 
 /// Sound for both phones, synthesised at launch: no audio files to license or bundle.
-/// One-shot effects play from a small pool of players; a continuous ambience bed follows the game:
-/// the Astronaut hears the drive hum climb with β, Mission Control hears static crackle as the manual decays.
+/// One-shot effects play from a small pool of players; a continuous galaxy-warp drive hum follows the
+/// Astronaut's speed, climbing in pitch with β.
 final class Sound {
     static let shared = Sound()
 
@@ -44,10 +44,10 @@ final class Sound {
         p.play()
     }
 
-    /// Ambience targets, called from the game clock. `hum` 0...1 drive level, `pitch` ≥ 1, `crackle` 0...1.
-    func ambience(hum: Double, pitch: Double, crackle: Double) {
-        guard hum > 0 || crackle > 0 ? start() : started else { return }
-        bed.set(hum: hum, pitch: pitch, crackle: crackle)
+    /// Ambience targets, called from the game clock. `hum` 0...1 drive level, `pitch` ≥ 1.
+    func ambience(hum: Double, pitch: Double) {
+        guard hum > 0 ? start() : started else { return }
+        bed.set(hum: hum, pitch: pitch)
     }
 
     // MARK: Engine
@@ -144,15 +144,15 @@ final class Sound {
 /// thread and glided toward per sample, so changes never click.
 private final class Bed {
     private let lock = NSLock()
-    private var target = (hum: 0.0, pitch: 1.0, crackle: 0.0)
+    private var target = (hum: 0.0, pitch: 1.0)
 
-    func set(hum: Double, pitch: Double, crackle: Double) {
-        lock.lock(); target = (hum, pitch, crackle); lock.unlock()
+    func set(hum: Double, pitch: Double) {
+        lock.lock(); target = (hum, pitch); lock.unlock()
     }
 
     func node(rate: Double) -> AVAudioSourceNode {
-        var hum = 0.0, pitch = 1.0, crackle = 0.0
-        var p1 = 0.0, p2 = 0.0, p3 = 0.0, lfo = 0.0, rumble = 0.0, pop = 0.0
+        var hum = 0.0, pitch = 1.0
+        var p1 = 0.0, p2 = 0.0, p3 = 0.0, lfo = 0.0, rumble = 0.0
         var rng = SeededRNG(state: 7)
         return AVAudioSourceNode { [weak self] _, _, frames, abl -> OSStatus in
             guard let self else { return noErr }
@@ -161,7 +161,6 @@ private final class Bed {
             for i in 0..<Int(frames) {
                 hum += (tg.hum - hum) * 0.0004
                 pitch += (tg.pitch - pitch) * 0.0004
-                crackle += (tg.crackle - crackle) * 0.001
                 // Drive hum: two detuned low partials and a fifth, breathing slowly, over filtered rumble
                 p1 += 2 * .pi * 55 * pitch / rate
                 p2 += 2 * .pi * 55.6 * pitch / rate
@@ -169,12 +168,7 @@ private final class Bed {
                 lfo += 2 * .pi * 0.25 / rate
                 rumble += (Double.random(in: -1...1, using: &rng) - rumble) * 0.02
                 let drive = (sin(p1) + sin(p2) + 0.5 * sin(p3)) * (0.8 + 0.2 * sin(lfo)) * 0.06 + rumble * 0.5
-                // Static: sparse decaying pops, denser as the signal degrades
-                if Double.random(in: 0...1, using: &rng) < crackle * 0.0025 { pop = Double.random(in: 0.3...1, using: &rng) }
-                pop *= 0.992
-                let hiss = Double.random(in: -1...1, using: &rng)
-                let stat = hiss * (pop * 0.35 + crackle * 0.012)
-                out[i] = Float(drive * hum + stat)
+                out[i] = Float(drive * hum)
             }
             if p1 > 1e6 { p1 = 0; p2 = 0; p3 = 0 }
             return noErr

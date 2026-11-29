@@ -13,20 +13,19 @@ struct ControlView: View {
 
     var body: some View {
         ZStack {
-            ControlRoom()
+            SpaceBackdrop(drift: 1 / mission.remote.rate)
             VStack(spacing: 10) {
-                Intercom(status: mission.remote)
-                RangePanel(role: .control)
+                Telemetry(status: mission.remote)
+                RangePanel()
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.cyan).glow(Theme.cyan, 3)
-                    TextField("", text: $query, prompt: Text("Search the manual").foregroundStyle(Theme.snow.opacity(0.3)))
-                        .font(Theme.font(15, .medium)).foregroundStyle(Theme.snow).tint(Theme.cyan).autocorrectionDisabled()
+                    Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.ink)
+                    TextField("", text: $query, prompt: Text("Search the manual").foregroundStyle(Theme.ink.opacity(0.4)))
+                        .font(Theme.font(15, .semibold)).foregroundStyle(Theme.ink).autocorrectionDisabled()
                     if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.snow.opacity(0.5)) }
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.ink.opacity(0.5)) }
                     }
                 }
-                .padding(10)
-                .background(ScreenGlass(radius: 10, tint: Theme.cyan))
+                .chunk(Theme.paper, radius: 14, padding: 10)
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         ForEach(results) { p in ChapterTab(page: p, selected: p.id == mission.page) { mission.page = p.id } }
@@ -57,94 +56,28 @@ struct ControlView: View {
     }
 }
 
-// MARK: - Intercom
+// MARK: - Telemetry header
 
-/// Wall intercom linked to the ship: the glowing clocks are the brightest thing in the room.
-private struct Intercom: View {
+private struct Telemetry: View {
     let status: Status
     var body: some View {
-        let low = status.remaining < 60
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
-                    PhaseAnimator([false, true]) { on in Lamp(on: on, tint: Theme.green, size: 7) } animation: { _ in .easeInOut(duration: 0.9) }
-                    Text("INTERCOM · LINK TO CELESTIAL").caption(Theme.cyan.opacity(0.7))
-                    Spacer(minLength: 0)
-                }
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("SHIP CLOCK").font(Theme.font(9, .heavy)).kerning(1).foregroundStyle(Theme.amber.opacity(0.6))
-                        GlowClock(text: clock(status.remaining), tint: low ? Theme.red : Theme.amber, size: 32)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("EARTH").font(Theme.font(9, .heavy)).kerning(1).foregroundStyle(Theme.cyan.opacity(0.6))
-                        GlowClock(text: "+" + clock(status.earth), tint: Theme.cyan, size: 13)
-                        Text("γ").font(Theme.font(9, .heavy)).foregroundStyle(Theme.pink.opacity(0.6))
-                        GlowClock(text: String(format: "%.2f", status.gamma), tint: Theme.pink, size: 13)
-                    }
+        HStack(spacing: 12) {
+            ShipBadge(flame: min(1, max(0, 1 - status.rate) * 2) * 0.8 + 0.2).frame(width: 62, height: 86)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("MISSION CONTROL · TRACKING CELESTIAL").caption(Theme.cyan)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(clock(status.remaining)).font(Theme.font(30, .black)).monospacedDigit()
+                        .foregroundStyle(status.remaining < 60 ? Theme.red : Theme.amber).inked(1.5, drop: 2.5)
+                    Text(String(format: "CLOCK ×%.2f", status.rate)).font(Theme.font(13, .black)).foregroundStyle(Theme.snow.opacity(0.75))
                 }
                 HStack(spacing: 8) {
-                    StrikeLights(strikes: status.strikes, size: 18)
-                    LockLights(solved: status.solved, size: 20, spacing: 3)
+                    StrikeLights(strikes: status.strikes, size: 22)
+                    LockLights(solved: status.solved, size: 24, spacing: 3)
                 }
             }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ScreenGlass(radius: 8, tint: Theme.amber))
+            Spacer(minLength: 0)
         }
-        .padding(.leading, 48)
-        .overlay(alignment: .leading) { SpeakerGrille().frame(width: 38) }      // matches the display's height
-        .padding(8)
-        .background(Slab(fill: Color(hex: 0x1A202D), radius: 12, drop: 6))
-    }
-}
-
-/// Mission Control at night: a dark wall, a long observation window, dim monitors,
-/// and one warm desk lamp pooling light where the manual sits.
-private struct ControlRoom: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 15)) { tl in
-            let t = tl.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in
-                let w = size.width, h = size.height, full = Path(CGRect(origin: .zero, size: size))
-                ctx.fill(full, with: .linearGradient(Gradient(colors: [Color(hex: 0x0B0F18), Color(hex: 0x07090E), Color(hex: 0x0D0B09)]),
-                                                     startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
-                // Observation window strip
-                let win = CGRect(x: 0, y: h * 0.015, width: w, height: h * 0.13)
-                ctx.fill(Path(win), with: .linearGradient(Gradient(colors: [Color(hex: 0x0A1226), Color(hex: 0x03050A)]), startPoint: CGPoint(x: 0, y: win.minY), endPoint: CGPoint(x: 0, y: win.maxY)))
-                var rng = SeededRNG(state: 21)
-                for i in 0..<70 {
-                    let p = CGPoint(x: .random(in: 0...1, using: &rng) * w, y: win.minY + .random(in: 0...1, using: &rng) * win.height)
-                    let tw = 0.5 + 0.5 * abs(sin(t * 0.9 + Double(i)))
-                    ctx.fill(Art.circle(p, .random(in: 0.4...1.1, using: &rng)), with: .color(Theme.snow.opacity(0.25 + 0.5 * tw)))
-                }
-                ctx.fill(Path(win), with: .radialGradient(Gradient(colors: [Theme.violet.opacity(0.18), .clear]), center: CGPoint(x: w * 0.75, y: win.midY), startRadius: 0, endRadius: w * 0.5))
-                for k in 0...4 {
-                    let x = w * CGFloat(k) / 4
-                    let bar = CGRect(x: x - 5, y: win.minY, width: 10, height: win.height)
-                    ctx.fill(Path(bar), with: .linearGradient(Gradient(colors: [Color(hex: 0x2A3244), Color(hex: 0x0C0F16)]), startPoint: CGPoint(x: bar.minX, y: 0), endPoint: CGPoint(x: bar.maxX, y: 0)))
-                    ctx.stroke(Path(bar), with: .color(Theme.ink), lineWidth: 1)
-                }
-                ctx.stroke(Path(win), with: .color(Theme.ink), lineWidth: 1)
-                ctx.fill(Path(CGRect(x: 0, y: win.maxY, width: w, height: 1)), with: .color(Theme.cyan.opacity(0.12)))
-                // Wall seams
-                for k in 1...3 {
-                    let x = w * CGFloat(k) / 4
-                    ctx.fill(Path(CGRect(x: x, y: win.maxY, width: 1, height: h)), with: .color(.black.opacity(0.6)))
-                    ctx.fill(Path(CGRect(x: x + 1, y: win.maxY, width: 0.6, height: h)), with: .color(.white.opacity(0.03)))
-                }
-                // Warm desk lamp pooling over the manual
-                var glow = ctx
-                glow.blendMode = .plusLighter
-                glow.fill(full, with: .radialGradient(Gradient(colors: [Color(hex: 0xFFB366).opacity(0.16), Color(hex: 0xFF8A3D).opacity(0.05), .clear]),
-                                                      center: CGPoint(x: w * 0.42, y: h * 0.55), startRadius: 0, endRadius: h * 0.6))
-                // Vignette
-                ctx.fill(full, with: .radialGradient(Gradient(colors: [.clear, .black.opacity(0.65)]),
-                                                     center: CGPoint(x: w / 2, y: h * 0.55), startRadius: h * 0.25, endRadius: h * 0.8))
-            }
-            .mangaTone(spacing: 5, strength: 0.9, lo: 0.01, hi: 0.11)
-        }
-        .ignoresSafeArea()
+        .chunk(padding: 10)
     }
 }
 
@@ -158,17 +91,14 @@ private struct ChapterTab: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: page.icon).font(.system(size: 12, weight: .semibold))
-                Text(page.tag).font(Theme.font(13, .heavy))
+                Image(systemName: page.icon).font(.system(size: 12, weight: .black))
+                Text(page.tag).font(Theme.font(13, .black))
             }
-            .foregroundStyle(Theme.ink.opacity(selected ? 1 : 0.7))
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Slab(fill: selected ? Theme.paper : Theme.paper2.mixed(.black, 0.35), radius: 8, drop: selected ? 4 : 1))
-            .overlay(alignment: .top) {
-                Rectangle().fill(tint).frame(height: 3).clipShape(RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 1).padding(.top, 1)
-            }
-            .offset(y: selected ? 0 : 2)
-            .padding(.bottom, 2)
+            .background(Slab(fill: selected ? tint : Theme.paper2, radius: 11, line: 2.5, drop: selected ? 2 : 4))
+            .offset(y: selected ? 2 : 0)
+            .padding(.bottom, 4)
         }
     }
 }
@@ -182,27 +112,21 @@ private struct ManualCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    Text(page.tag).font(Theme.font(13, .heavy)).foregroundStyle(Theme.paper)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(Theme.ink.opacity(0.85)))
-                    Text(page.title).font(Theme.display(15)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.7)
+                    Text(page.tag).font(Theme.font(13, .black)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(Theme.amber)).overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 2))
+                    Text(page.title).font(Theme.display(17)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.7)
                 }
-                Rectangle().fill(Theme.ink.opacity(0.5)).frame(height: Theme.line)
+                Rectangle().fill(Theme.ink.opacity(0.15)).frame(height: 2)
                 ForEach(page.blocks.indices, id: \.self) { BlockView(block: page.blocks[$0]) }
             }
             .padding(.horizontal, 18).padding(.top, 26).padding(.bottom, 18)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
-        .background {
-            // Lamp falloff printed as screentone and hatching, the way a manga page shades paper.
-            ZStack { LinearGradient(colors: [Theme.paper, Theme.paper2], startPoint: .top, endPoint: .bottom); LampLight() }
-                .compositingGroup()
-                .mangaTone(spacing: 4, strength: 0.85, lo: 0.36, hi: 0.66, ink: Color(hex: 0x2A2520))
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.ink.opacity(0.9), lineWidth: Theme.line))
-        .shadow(color: .black.opacity(0.75), radius: 14, y: 8)
+        .background(PaperSheet())
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Slab(fill: Theme.paper, radius: 20, line: 3.5, drop: 6))
         .overlay(alignment: .top) { Clip().offset(y: -12) }
         .rotation3DEffect(.degrees(tilt.pitch * 4), axis: (x: 1, y: 0, z: 0), perspective: 0.4)
         .rotation3DEffect(.degrees(tilt.roll * 5), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
@@ -210,28 +134,29 @@ private struct ManualCard: View {
     }
 }
 
-/// Steel clipboard clamp at the top of the manual page.
-private struct Clip: View {
+/// Manual paper: a warm desk-lamp pool near the top, falling off toward the edges, with the falloff
+/// printed as manga screentone and hatching (`Manga.metal`) so the page reads as printed paper.
+private struct PaperSheet: View {
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(LinearGradient(colors: [Theme.metalHi, Theme.metal, Theme.metal.mixed(.black, 0.5)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 6).inset(by: 1.2).stroke(.white.opacity(0.5), lineWidth: 0.6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.ink, lineWidth: Theme.line))
-                .frame(width: 110, height: 26)
-            Capsule().fill(Theme.ink.opacity(0.8)).frame(width: 40, height: 6).offset(y: -2)
-        }
-        .shadow(color: .black.opacity(0.6), radius: 4, y: 3)
-    }
-}
-
-/// The desk lamp on the page: bright warm pool near the top, falling off into shadow at the edges.
-private struct LampLight: View {
-    var body: some View {
-        ZStack {
+            LinearGradient(colors: [Theme.paper, Theme.paper2], startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [Color(hex: 0xFFC27A).opacity(0.10), .clear], center: UnitPoint(x: 0.45, y: 0.12), startRadius: 0, endRadius: 380)
             RadialGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.18), location: 0.75), .init(color: .black.opacity(0.42), location: 1)],
                            center: UnitPoint(x: 0.45, y: 0.2), startRadius: 0, endRadius: 560)
+        }
+        .compositingGroup()
+        .mangaTone(spacing: 4, strength: 0.85, lo: 0.36, hi: 0.66, ink: Color(hex: 0x2A2520))
+        .allowsHitTesting(false)
+    }
+}
+
+/// Clipboard clamp at the top of the manual page.
+private struct Clip: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 9).fill(Theme.metal).overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.ink, lineWidth: 3))
+                .frame(width: 120, height: 30)
+            Capsule().fill(Theme.ink.opacity(0.7)).frame(width: 46, height: 8).offset(y: -2)
         }
     }
 }
@@ -283,20 +208,20 @@ private struct TokContent: View {
     var body: some View {
         switch kind {
         case .word(let w, let c?):
-            Text(w).font(Theme.font(13, .heavy)).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(w).font(Theme.font(13, .black)).foregroundStyle(Theme.ink).lineLimit(1)
                 .padding(.horizontal, 6).padding(.vertical, 1)
-                .background(Capsule().fill(c)).overlay(Capsule().strokeBorder(Theme.ink, lineWidth: Theme.line))
+                .background(Capsule().fill(c)).overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 2))
         case .word(let w, nil):
-            Text(w).font(.system(size: 16, weight: .regular, design: .serif)).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(w).font(Theme.font(16, .medium)).foregroundStyle(Theme.ink).lineLimit(1)
         case .glyph(let n, let s):
             VStack(spacing: 4) {
                 Image(systemName: s).font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.ink)
-                Text("\(n)").font(Theme.font(12, .heavy)).foregroundStyle(Theme.ink.opacity(0.55))
+                Text("\(n)").font(Theme.font(12, .black)).foregroundStyle(Theme.ink.opacity(0.55))
             }
             .padding(.vertical, 6)
         case .morse(let l, let code):
             HStack(spacing: 10) {
-                Text(String(l)).font(Theme.font(19, .heavy)).foregroundStyle(Theme.ink).frame(width: 20)
+                Text(String(l)).font(Theme.font(19, .black)).foregroundStyle(Theme.ink).frame(width: 20)
                 MorseGlyphs(code: code, unit: 7, tint: Theme.ink)
                 Spacer(minLength: 0)
             }
@@ -305,14 +230,14 @@ private struct TokContent: View {
             StarPattern(points: pts, star: 6, tint: Theme.amber, line: Theme.ink.opacity(0.6)).frame(height: 96)
         case .swatch(let c):
             HStack(spacing: 6) {
-                Circle().fill(c.color).overlay(Circle().strokeBorder(Theme.ink, lineWidth: Theme.line)).frame(width: 14, height: 14)
-                Text(c.name).font(Theme.font(11, .heavy)).foregroundStyle(Theme.ink)
+                Circle().fill(c.color).overlay(Circle().strokeBorder(Theme.ink, lineWidth: 2)).frame(width: 14, height: 14)
+                Text(c.name).font(Theme.font(11, .black)).foregroundStyle(Theme.ink)
             }
         case .planet(let p):
             HStack(spacing: 6) {
                 Image(systemName: "arrow.right").font(.system(size: 13, weight: .black)).foregroundStyle(Theme.ink)
                 Sprite.planet(p).resizable().scaledToFit().frame(width: 26, height: 26)
-                Text(p).font(Theme.font(15, .heavy)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(p).font(Theme.font(15, .black)).foregroundStyle(Theme.ink).lineLimit(1)
             }
         }
     }
@@ -342,11 +267,11 @@ private struct TokNoise: View {
             case .glyph:
                 VStack(spacing: 4) {
                     Image(systemName: Self.symbols.randomElement(using: &rng)!).font(.system(size: 26, weight: .bold)).foregroundStyle(tint)
-                    Text(garble(2, vary: false)).font(Theme.font(12, .heavy)).foregroundStyle(tint)
+                    Text(garble(2, vary: false)).font(Theme.font(12, .black)).foregroundStyle(tint)
                 }
             case .morse:
                 HStack(spacing: 10) {
-                    Text(garble(1, vary: false)).font(Theme.font(19, .heavy)).foregroundStyle(tint).frame(width: 20)
+                    Text(garble(1, vary: false)).font(Theme.font(19, .black)).foregroundStyle(tint).frame(width: 20)
                     MorseGlyphs(code: String((0..<Int.random(in: 1...5, using: &rng)).map { _ in Bool.random(using: &rng) ? "." : "-" }),
                                 unit: 7, tint: tint)
                     Spacer(minLength: 0)
@@ -358,12 +283,12 @@ private struct TokNoise: View {
             case .swatch(let c):
                 HStack(spacing: 6) {
                     Circle().fill(tint.opacity(0.5)).frame(width: 14, height: 14)
-                    Text(garble(c.name.count)).font(Theme.font(11, .heavy)).foregroundStyle(tint)
+                    Text(garble(c.name.count)).font(Theme.font(11, .black)).foregroundStyle(tint)
                 }
             case .planet(let p):
                 HStack(spacing: 6) {
                     Circle().fill(tint.opacity(0.4)).frame(width: 26, height: 26)
-                    Text(garble(p.count + 2)).font(Theme.font(15, .heavy)).foregroundStyle(tint).lineLimit(1).fixedSize()
+                    Text(garble(p.count + 2)).font(Theme.font(15, .black)).foregroundStyle(tint).lineLimit(1).fixedSize()
                 }
             }
         }
@@ -399,6 +324,6 @@ private struct Chroma: View {
 private extension View {
     func cell() -> some View {
         padding(6).background(RoundedRectangle(cornerRadius: 10).fill(Theme.paper2))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.ink, lineWidth: Theme.line))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.ink, lineWidth: 2))
     }
 }

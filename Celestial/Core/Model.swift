@@ -35,7 +35,7 @@ enum MissionPhase: String, Codable { case playing, won, timeout, overload }
 /// Astronaut → Mission Control telemetry. Carries no puzzle content.
 struct Status: Codable, Equatable {
     var remaining = Tuning.shipTime
-    var gamma = 1.0
+    var rate = 1.0                // ship-clock seconds per real second
     var earth = 0.0
     var strikes = 0
     var solved: Set<Module> = []
@@ -55,21 +55,35 @@ enum Tuning {
     static let shipTime: Double = 420       // bomb clock, in ship seconds
     static let maxStrikes = 3
     static let rangeSpan = 0.0...8.0        // slider span; UWB readings are clamped to it
-    static let closeRange = 1.5             // below: no dilation, crystal-clear manual
-    static let farRange = 5.0               // above: "FAR" tier
+    static let veryCloseRange = 0.6         // below: the charge clock races
+    static let closeRange = 1.5             // below: clock runs slightly fast; crystal-clear manual
+    static let farRange = 5.0               // above: clock slows (dilation), manual decays hardest
     static let fullRange = 8.0              // effects saturate here
-    static let maxBeta = 0.943              // v/c at full range → γ ≈ 3
+    static let maxBeta = 0.943              // v/c at full range (drives the star streaks and drive hum)
+    // Ship-clock seconds per real second in each band. Huddling together is punished hard;
+    // only the medium band is neutral, and distance buys time at the cost of a glitching manual.
+    static let veryCloseRate = 3.0
+    static let closeRate = 1.25
+    static let farMinRate = 0.5             // at full range
     static let maxGlitch = 0.55             // share of manual tokens glitched at full range
     static let glitchLife = 1.0...2.0       // seconds a token stays scrambled
     static let glitchRate = 0.08            // seconds between re-scrambles of glitched tokens
 
-    enum Tier: String { case close = "CLOSE", medium = "MEDIUM", far = "FAR" }
+    enum Tier { case veryClose, close, medium, far }
 
     static func level(_ d: Double) -> Double { min(max((d - closeRange) / (fullRange - closeRange), 0), 1) }
     static func beta(_ d: Double) -> Double { maxBeta * level(d).squareRoot() }
-    static func gamma(_ d: Double) -> Double { 1 / (1 - beta(d) * beta(d)).squareRoot() }
+    /// Ship-clock seconds per real second at distance `d`.
+    static func clockRate(_ d: Double) -> Double {
+        switch tier(d) {
+        case .veryClose: veryCloseRate
+        case .close: closeRate
+        case .medium: 1
+        case .far: 1 - (1 - farMinRate) * min(max((d - farRange) / (fullRange - farRange), 0), 1)
+        }
+    }
     static func glitch(_ d: Double) -> Double { maxGlitch * level(d) }
-    static func tier(_ d: Double) -> Tier { d < closeRange ? .close : d < farRange ? .medium : .far }
+    static func tier(_ d: Double) -> Tier { d < veryCloseRange ? .veryClose : d < closeRange ? .close : d < farRange ? .medium : .far }
 }
 
 /// Deterministic RNG so both phones derive the same rulebook from one seed.

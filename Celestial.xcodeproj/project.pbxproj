@@ -169,8 +169,8 @@
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Celestial;
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Celestial links the Astronaut and Mission Control phones over the local network.";
+				INFOPLIST_KEY_CFBundleDisplayName = "Delta t";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Delta t links the Astronaut and Mission Control phones over the local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
@@ -196,8 +196,8 @@
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Celestial;
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Celestial links the Astronaut and Mission Control phones over the local network.";
+				INFOPLIST_KEY_CFBundleDisplayName = "Delta t";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Delta t links the Astronaut and Mission Control phones over the local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;

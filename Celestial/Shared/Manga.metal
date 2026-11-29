@@ -7,8 +7,7 @@ using namespace metal;
 //   lit areas      -> flat light tone
 //   mid shadows    -> screentone: a 45° dot screen whose dots grow as the surface darkens
 //   deep shadow    -> diagonal hatching, then cross-hatching in the darkest parts
-// Patterns run in the view's own coordinates, so on a perspective-mapped cockpit panel they
-// foreshorten with the surface like ink printed on it.
+// Used on the Mission Control manual paper, where the desk-lamp falloff prints as tone.
 
 static float luma(half3 c) { return dot(float3(c), float3(0.299, 0.587, 0.114)); }
 
@@ -42,26 +41,4 @@ static float luma(half3 c) { return dot(float3(c), float3(0.299, 0.587, 0.114));
 
     half3 outc = mix(c, printed, half(strength));
     return half4(outc * color.a, color.a);
-}
-
-// Manga focus lines (shuchūsen): thin wedges converging on `center`, stronger as `amount` → 1.
-// Re-seeded a few times a second (`seed`) for the hand-drawn flicker of anime speed lines.
-static float hash11(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-
-[[ stitchable ]] half4 speedLines(float2 p, half4 color, float2 center, float amount, float seed, half4 tint, float alpha, float2 size) {
-    if (amount <= 0.001) return color;
-    float2 v = p - center;
-    float r = length(v);
-    float a = atan2(v.y, v.x);                             // -pi .. pi
-    float n = 150.0;
-    float slot = floor((a + M_PI_F) / (2.0 * M_PI_F) * n);
-    float frac = fract((a + M_PI_F) / (2.0 * M_PI_F) * n);
-    float h = hash11(slot + seed * 17.0);
-    float width = 0.12 + 0.3 * hash11(slot * 3.1 + seed);  // share of the slot this wedge covers
-    float edge = abs(frac - 0.5) * 2.0;
-    float wedge = 1.0 - smoothstep(width * 0.6, width, edge);
-    float reach = length(size) * (0.18 + 0.32 * h * (1.2 - amount));  // inner end of each line
-    float fade = smoothstep(reach, reach + length(size) * 0.25, r);
-    float on = step(0.45, h) * wedge * fade * amount;
-    return half4(mix(color.rgb, tint.rgb * color.a, half(on * alpha)), color.a);
 }

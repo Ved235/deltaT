@@ -1,13 +1,13 @@
-# CELESTIAL: Out of Sync
+# Delta t
 
-CELESTIAL is a co-op puzzle game for two iPhones, drawn in a realistic anime / manga sci-fi style. The **Astronaut** sits in a 3D cockpit and has to disarm a singularity charge that is sealed by five console locks. **Mission Control** has the only manual. The distance between the two phones sets the ship's speed. Far apart, the ship's clock runs slower (time dilation), so the Astronaut gets more time, but words in the manual glitch into scrambled noise and back. Close together, the manual is clear and the clock runs at full speed.
+**Delta t** is a co-op puzzle game for two iPhones, drawn in a flat cartoon sci-fi style. The **Astronaut** walks the deck of the starship CELESTIAL and has to disarm a singularity charge that is sealed by five console locks. **Mission Control** has the only manual. The distance between the two phones sets how fast the ship's clock runs. Huddled together, the manual is clear but the clock races. At medium range it runs true. Far apart, the clock slows (time dilation) and buys the Astronaut time, but words in the manual glitch into scrambled noise and back.
 
 ## Install
 
 | Need | Notes |
 |---|---|
+| **Metal Toolchain** | Compiles the manual's paper shader (`Shared/Manga.metal`). Recent Xcode ships it separately: run `xcodebuild -downloadComponent MetalToolchain` once. |
 | **Xcode 16 or later** (Mac App Store) | The project uses Xcode 16 folder-synced groups. Older Xcode can't open it. |
-| **Metal Toolchain** | Compiles the manga shaders (`Shared/Manga.metal`). Recent Xcode ships it separately: run `xcodebuild -downloadComponent MetalToolchain` once, or accept Xcode's prompt. |
 | 2× iPhone on **iOS 17+** | iPhone 11 or later for Ultra-Wideband ranging. The simulator works for testing. |
 | Apple ID | A free account is enough to sideload onto your own phones |
 
@@ -25,19 +25,17 @@ The phones connect directly to each other (peer-to-peer Wi-Fi or Bluetooth) with
 
 ## Controls (Astronaut)
 
-- The Astronaut phone plays in **landscape**, in the pilot's seat. The glowing charge clock and strikes sit top left, the range panel top right.
-- **Drag** anywhere to look around the cockpit. The view turns in a clamped arc (about 40° left and right, a little up and down) and glides to a stop when you flick.
-- **Tap** a console to open its puzzle in a modal window. Unsealed consoles show a blinking red warning triangle, and red chevrons at the screen edges point to unsealed consoles that are out of view.
-- A hardware keyboard or the simulator also accepts the arrow keys to look, **1**–**6** to open consoles, and **Esc** to close one.
-- The centre screen and the intercom (far right) show the charge clock. The glare-shield annunciator lists every lock.
+- The Astronaut phone plays in **landscape**. The clock, strikes and locks are on the left rail, and the range panel and USE button are on the right, so the deck map gets the full height.
+- Drag the **joystick** (bottom left) to move. Speed follows how far you push it. A hardware keyboard or the simulator also accepts WASD and the arrow keys. **E** or **Space** does USE.
 - Mission Control stays in **portrait** for reading the manual.
+- Walk up to a glowing console and tap **USE**. The CORE room holds the charge's status board.
 - Tap the range panel to open its settings. With **UWB SENSOR** on, the phones measure their real distance. Turn it off to drag a distance slider instead. Either phone can flip it, and both phones stay in sync.
 
 ## The five locks
 
 The rulebook is generated from a seed for every mission, so players can't memorise the answers.
 
-| Console | Astronaut sees | Manual holds |
+| Room | Astronaut sees | Manual holds |
 |---|---|---|
 | COMMS | A numbered morse transmission with a blinking lamp, plus a text field | A *scrambled* "stellar" morse alphabet. Earth morse is wrong. |
 | ELECTRICAL | 3 left and 3 right wires, each with a colour and an A/B/C tag; you drag to connect them | A 6×3 table: (left colour, tag) → right socket colour |
@@ -53,13 +51,14 @@ The rulebook is generated from a seed for every mission, so players can't memori
 
 All tuning values are in `Celestial/Core/Model.swift`, in the `Tuning` enum:
 
-| Distance | Tier | Astronaut (γ) | Manual |
+| Distance | Band (meter colour) | Ship clock | Manual |
 |---|---|---|---|
-| < 1.5 m | CLOSE | γ = 1, clock at full speed | Fully readable |
-| 1.5–5 m | MEDIUM | γ ≈ 1.1–1.8 | Some words scramble for 1–2 s |
-| 5–8 m | FAR | Up to γ ≈ 3 (clock ×0.33) | Up to 55 % of words scrambled |
+| < 0.6 m | very close (red) | ×3.0, races | Fully readable |
+| 0.6–1.5 m | close (amber) | ×1.25, a little fast | Fully readable |
+| 1.5–5 m | medium (green) | ×1.0 | Some words scramble for 1–2 s |
+| 5–8 m | far (violet) | ×1.0 → ×0.5 at 8 m | Up to 55 % of words scrambled |
 
-Ship speed follows β = 0.943·√level, and the clock slows by γ = 1/√(1−β²).
+The range panel shows only the distance in metres and a 0–8 m segmented meter; the number takes the colour of the band it is in. Ship speed (star streaks, drive hum) follows β = 0.943·√level.
 
 ## Distance sensing: Ultra-Wideband
 
@@ -89,17 +88,15 @@ Celestial/
   Core/PeerLink.swift      MultipeerConnectivity room-code link
   Core/Mission.swift       session coordinator, 60 Hz clock, ranging hookup
   Core/Ranging.swift       UWB ranging (NearbyInteraction) + RangingConfig.useUWB debug switch
-  Astronaut/Ship.swift     timer, strikes, sealed locks, distance flown
-  Astronaut/Cockpit.swift  3D cockpit: camera, perspective-mapped panels, drag-to-look, starfield
-  Astronaut/CockpitPanels.swift console faces with live previews, warning signs, intercom
-  Astronaut/ShipView.swift landscape screen: cockpit, HUD, puzzle modal
+  Astronaut/Ship.swift     deck layout, movement/collision, timer, strikes
+  Astronaut/ShipView.swift landscape deck: hull, rooms, props, consoles; side-rail HUD, joystick
   Astronaut/Puzzles.swift  the five console puzzles
   Control/Manual.swift     manual pages as glitchable tokens + GlitchField
-  Control/ControlView.swift dark control room, intercom clock, lamp-lit manual, search
-  Shared/UI.swift          palette, panels/keys, glowing clocks, warning signs, range panel, end screen
-  Shared/Art.swift         drawings: helmet badge, ship badge, space backdrop
-  Shared/Manga.metal       screentone / hatching / speed-line shaders
-  Shared/Sound.swift       synthesised sound effects and ambience
+  Control/ControlView.swift holographic dashboard, 3D-tilted manual, search
+  Shared/UI.swift          palette, chunky panels/buttons, range panel, end screen
+  Shared/Art.swift         cartoon drawings: crew mascot, ship badge, space backdrop
+  Shared/Manga.metal       screentone shader for the manual paper
+  Shared/Sound.swift       synthesised sound effects and drive hum
   Shared/Tilt.swift        device tilt for the manual's parallax
   Shared/Orientation.swift landscape lock for the Astronaut, portrait for everything else
 ```
@@ -108,35 +105,35 @@ The two roles are kept separate: the Astronaut's phone never builds a `Manual`, 
 
 ## Art direction
 
-Realistic anime / manga sci-fi, drawn entirely in code:
+Everything uses flat cartoon sci-fi:
 
-- Thin near-black linework (1 pt) on everything.
-- Cel shading: a soft gradient plus one hard-edged shadow band, with a thin rim highlight on lit edges.
-- Low-key lighting. The cockpit and the Mission Control room are dark; light comes from screens, lamps and the stars.
-- Clocks glow. The charge clock, the cockpit intercom and the Mission Control intercom use bright digits with bloom over faint "88:88" ghost segments.
+- Saturated toy colours with thick ink outlines.
+- Hard, unblurred drop shadows.
+- Chunky rounded type, with no neon glows.
 
-**Cockpit.** The flight deck is a ring of five window bays around the pilot's eye: roof, glass, glare shield, slanted instrument face and lower body. Each surface is an ordinary SwiftUI view mapped onto its 3D quad with an exact perspective transform (a square-to-quad homography in `projectionEffect`), so the panels stay sharp and correctly foreshortened as you look around.
-- The stars outside are real 3D points. They stream past at a speed set by β and stretch into motion-blur streaks. As the ship nears light speed they red-shift from white through amber to deep red, and a red glow builds ahead.
-- Consoles show live previews (radar sweep, comms waveform, wiring, reactor glyphs, shield hexes, the charge clock) with a blinking red warning triangle until sealed.
+The deck is a top-down ship with a 3/4 view:
 
-**Manga print shaders** (`Shared/Manga.metal`, GPU, applied with SwiftUI `colorEffect`). These are rebuilt from the screentone, hatching and cross-hatching materials in the team's *Manga shaders* Blender set:
-- Shading is re-printed like a manga page: flat light tone where lit, a 45° screentone dot screen in mid-shadow, diagonal hatching below that, and cross-hatching in the deepest shadow.
-- On the cockpit it runs inside each perspective-mapped surface, so the dots and hatch lines foreshorten with the 3D panels. It is also applied to UI panels, keys, planets, the control room and the lamp falloff on the manual's paper edges.
-- `speedLines` draws manga focus lines rushing in through the windows as the ship nears c.
+- Every room has its own floor pattern and a back wall.
+- Props include pilot chairs, a satellite dish, a shield dome, breaker cabinets, crates and coolant tanks.
+- Doorways carry hazard strips.
+- The engines flare as the ship speeds up.
 
-**Sound** (`Shared/Sound.swift`) is synthesised at launch with AVAudioEngine, so there are no audio files:
-- Key clicks, console taps, modal open/close, page flips.
+The crew mascot is an original bubble-helmet astronaut. Mission Control reads a paper manual on a clipboard under a desk lamp; the lamp's falloff toward the page edges is printed as manga screentone (`Shared/Manga.metal`), and glitched words break into pink and cyan noise.
+
+The palette and components live in `Shared/UI.swift`; the drawings live in `Shared/Art.swift` and `Astronaut/ShipView.swift` (`DeckArt`).
+
+## Sound
+
+Sound is synthesised at launch with AVAudioEngine (`Shared/Sound.swift`), so there are no audio files:
+- Key clicks, console prompts, console open/close, page flips.
 - A buzzer on strikes, a chime per sealed lock, a win fanfare or a low boom at the end.
 - A double beep every two seconds in the last minute.
-- A drive hum on the Astronaut's phone that climbs in pitch with β, and static crackle at Mission Control as the manual decays.
+- The galaxy-warp drive hum on the Astronaut's phone, climbing in pitch as the ship speeds up.
 - It respects the silent switch, and the lobby has a mute key.
-
-**Mission Control** sits in a dark room under one warm desk lamp. The manual is a paper page on a steel clipboard, printed in a serif face, and glitched words break into pink and cyan noise.
-
-The palette and components live in `Shared/UI.swift`. The drawings live in `Shared/Art.swift`, `Astronaut/Cockpit.swift` and `Astronaut/CockpitPanels.swift`.
 
 ## Art credits
 
 - All drawings are made in code for this project. No Among Us art or other game assets are used.
 - Third-party art is CC0 (public domain) from [Kenney](https://kenney.nl). Credit isn't required, but it's given here:
   - **Planets**: `planet-0` … `planet-7`, one per destination in `Rulebook.planets`.
+  - **Kenney Future** font (from UI Pack: Sci-Fi) for titles and buttons (`Celestial/Fonts`).

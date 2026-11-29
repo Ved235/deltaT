@@ -119,7 +119,7 @@ final class UWBRanging: NSObject, RangingProvider, NISessionDelegate {
     func session(_ session: NISession, didInvalidateWith error: Error) {
         guard running, session === self.session else { return }
         if let e = error as? NIError, e.code == .userDidNotAllow {
-            onStatus?("UWB blocked: allow Nearby Interactions in Settings › Celestial")
+            onStatus?("UWB blocked: allow Nearby Interactions in Settings › Delta t")
             running = false
             return
         }
