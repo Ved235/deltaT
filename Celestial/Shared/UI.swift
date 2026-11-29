@@ -82,6 +82,8 @@ struct ShadedPlanet: View {
             }
             .mask(img)
         }
+        .compositingGroup()
+        .mangaTone(spacing: 3.5, strength: 1, lo: 0.04, hi: 0.5)
     }
 }
 
@@ -101,6 +103,8 @@ struct Slab: View {
                     .mask(LinearGradient(stops: [.init(color: .clear, location: 0.6), .init(color: .black, location: 0.6)],
                                          startPoint: .top, endPoint: .bottom))
             }
+            .compositingGroup()
+            .mangaTone(spacing: 3.5, strength: 0.6, lo: 0.02, hi: 0.2)
             .overlay {
                 shape.inset(by: 1.2).stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.03), .clear],
                                                            startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
@@ -147,6 +151,12 @@ extension View {
     /// Emissive bloom: used only on clocks, lamps and screen content.
     func glow(_ c: Color, _ r: CGFloat = 8) -> some View {
         self.shadow(color: c.opacity(0.9), radius: r * 0.3).shadow(color: c.opacity(0.55), radius: r).shadow(color: c.opacity(0.3), radius: r * 2.2)
+    }
+
+    /// Manga print shading (screentone dots, hatching, cross-hatching) from `Manga.metal`.
+    /// `lo`/`hi`: the luminance range of this surface, mapped from full shadow to fully lit.
+    func mangaTone(spacing: CGFloat = 4.5, strength: Double = 1, lo: Double, hi: Double, ink: Color = Theme.ink) -> some View {
+        colorEffect(ShaderLibrary.mangaTone(.float(spacing), .float(strength), .float(lo), .float(hi), .color(ink)))
     }
 
     func caption(_ tint: Color = Theme.snow.opacity(0.55)) -> some View { font(Theme.font(11, .heavy)).foregroundStyle(tint).kerning(1.4) }
@@ -258,6 +268,8 @@ struct KeyButton: ButtonStyle {
                             shape.fill(Color.black.opacity(0.16))
                                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0.58), .init(color: .black, location: 0.58)], startPoint: .top, endPoint: .bottom))
                         }
+                        .compositingGroup()
+                        .mangaTone(spacing: 3, strength: 0.9, lo: 0.25, hi: 0.7)
                         .overlay(shape.inset(by: 1.3).stroke(.white.opacity(down ? 0.08 : 0.35), lineWidth: 0.7))
                         .overlay(shape.strokeBorder(Theme.ink, lineWidth: Theme.line))
                 }
@@ -265,6 +277,7 @@ struct KeyButton: ButtonStyle {
                 .shadow(color: .black.opacity(0.6), radius: down ? 1 : 3, y: down ? 0.5 : 2.5)
                 .offset(y: down ? 1.5 : 0)
                 .animation(.snappy(duration: 0.08), value: down)
+                .onChange(of: down) { _, d in if d { Sound.play(.key) } }
         }
     }
 }

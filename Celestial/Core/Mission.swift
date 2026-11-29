@@ -31,6 +31,7 @@ import UIKit
     @ObservationIgnored private var last = Date()
     @ObservationIgnored private var statusClock = 0.0
     @ObservationIgnored private var glitchClock = 0.0
+    @ObservationIgnored private var alarmBeat = 0
 
     init() {
         #if canImport(NearbyInteraction)
@@ -82,6 +83,7 @@ import UIKit
         timer?.invalidate(); timer = nil
         ship = nil; manual = nil; role = nil
         linkState = .idle
+        Sound.shared.ambience(hum: 0, pitch: 1, crackle: 0)
     }
 
     func newMission() {
@@ -163,6 +165,20 @@ import UIKit
         timer = t
     }
 
+    /// Ambience follows the game: drive hum climbs with β on the ship, static crackles with signal decay
+    /// at Mission Control; both phones beep every two seconds in the last minute.
+    private func audio() {
+        let status = ship?.status(gamma: gamma) ?? remote
+        let playing = status.phase == .playing
+        let beta = Tuning.beta(distance)
+        Sound.shared.ambience(hum: ship != nil && playing ? 0.55 + 0.45 * beta : 0,
+                              pitch: 1 + 1.4 * beta * beta,
+                              crackle: manual != nil && playing ? Tuning.glitch(distance) / Tuning.maxGlitch : 0)
+        let beat = Int(status.remaining / 2)
+        if playing, status.remaining < 60, status.remaining > 0, beat != alarmBeat { Sound.play(.alarm) }
+        alarmBeat = beat
+    }
+
     private func tick() {
         let now = Date()
         let dt = min(now.timeIntervalSince(last), 0.1)
@@ -172,6 +188,7 @@ import UIKit
             statusClock += dt
             if statusClock >= 0.2 { statusClock = 0; link.send(.status(ship.status(gamma: gamma))) }
         }
+        audio()
         if let manual {
             glitchClock += dt
             if glitchClock >= Tuning.glitchRate {

@@ -70,8 +70,14 @@ struct ShipView: View {
             return .ignored
         }
         .onAppear { focused = true }
-        .onChange(of: ship.open) { _, open in if open == nil { focused = true } }
+        .onChange(of: ship.open) { old, open in
+            if open == nil { focused = true }
+            if ship.phase == .playing { Sound.play(open == nil ? .close : .open) }
+        }
+        .onChange(of: ship.solved.count) { Sound.play(.seal) }
+        .onChange(of: ship.phase) { _, p in if p != .playing { Sound.play(p == .won ? .win : .lose) } }
         .onChange(of: ship.strikes) {
+            Sound.play(.strike)
             flash = true
             withAnimation(.easeOut(duration: 0.6)) { flash = false }
         }

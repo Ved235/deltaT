@@ -48,6 +48,10 @@ struct ControlView: View {
         .onChange(of: query) { if let first = results.first, !results.contains(where: { $0.id == mission.page }) { mission.page = first.id } }
         .onAppear { tilt.start() }
         .onDisappear { tilt.stop() }
+        .onChange(of: mission.remote.strikes) { Sound.play(.strike) }
+        .onChange(of: mission.remote.solved.count) { Sound.play(.seal) }
+        .onChange(of: mission.remote.phase) { _, p in if p != .playing { Sound.play(p == .won ? .win : .lose) } }
+        .onChange(of: mission.page) { Sound.play(.page) }
         .sensoryFeedback(.error, trigger: mission.remote.strikes)
         .sensoryFeedback(.success, trigger: mission.remote.solved.count)
     }
@@ -138,6 +142,7 @@ private struct ControlRoom: View {
                 ctx.fill(full, with: .radialGradient(Gradient(colors: [.clear, .black.opacity(0.65)]),
                                                      center: CGPoint(x: w / 2, y: h * 0.55), startRadius: h * 0.25, endRadius: h * 0.8))
             }
+            .mangaTone(spacing: 5, strength: 0.9, lo: 0.01, hi: 0.11)
         }
         .ignoresSafeArea()
     }
@@ -189,8 +194,12 @@ private struct ManualCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
-        .background(LinearGradient(colors: [Theme.paper, Theme.paper2], startPoint: .top, endPoint: .bottom))
-        .overlay { LampLight().allowsHitTesting(false) }
+        .background {
+            // Lamp falloff printed as screentone and hatching, the way a manga page shades paper.
+            ZStack { LinearGradient(colors: [Theme.paper, Theme.paper2], startPoint: .top, endPoint: .bottom); LampLight() }
+                .compositingGroup()
+                .mangaTone(spacing: 4, strength: 0.85, lo: 0.36, hi: 0.66, ink: Color(hex: 0x2A2520))
+        }
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.ink.opacity(0.9), lineWidth: Theme.line))
         .shadow(color: .black.opacity(0.75), radius: 14, y: 8)

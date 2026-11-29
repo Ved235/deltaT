@@ -261,7 +261,11 @@ struct CockpitView: View {
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { v in
-                            if grab == nil { grab = (yaw, pitch); pressed = hit(v.startLocation, cam) }
+                            if grab == nil {
+                                grab = (yaw, pitch)
+                                pressed = hit(v.startLocation, cam)
+                                if pressed != nil { Sound.play(.tap) }
+                            }
                             if !dragging, hypot(v.translation.width, v.translation.height) > 8 { dragging = true; pressed = nil; onLook() }
                             guard dragging, let grab else { return }
                             yaw = rubber(grab.yaw - Double(v.translation.width) / cam.f, -Cockpit.yawLimit...Cockpit.yawLimit)
@@ -354,6 +358,7 @@ private struct Starfield: View {
     var body: some View {
         let travel = ship.travel, t = ship.time
         let k = beta / Tuning.maxBeta, v = 0.4 + 75 * beta * beta
+        let ahead = cam.project(V3(x: 0, y: 0, z: 100)) ?? CGPoint(x: cam.size.width / 2, y: cam.size.height / 2)
         let streak = 0.015 + 0.05 * v
         Canvas { ctx, size in
             let full = Path(CGRect(origin: .zero, size: size))
@@ -417,6 +422,9 @@ private struct Starfield: View {
                 }
             }
         }
+        // Manga focus lines rush in from the window frame as the ship nears c; re-drawn 12× a second.
+        .colorEffect(ShaderLibrary.speedLines(.float2(ahead), .float(max(0, k - 0.25) / 0.75), .float(floor(t * 12)),
+                                              .color(Color(hex: 0xFFE2D6)), .float(0.22), .float2(cam.size)))
     }
 }
 
@@ -504,6 +512,7 @@ private struct Plating: View {
             }
             ctx.stroke(Path(r.insetBy(dx: 0.5, dy: 0.5)), with: .color(Theme.ink), lineWidth: Theme.line)
         }
+        .mangaTone(spacing: 5, strength: 1, lo: 0.015, hi: 0.19)       // printed onto the 3D surface, so it foreshortens with it
     }
 
     private func rivet(_ ctx: GraphicsContext, _ c: CGPoint) {

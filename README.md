@@ -7,6 +7,7 @@ CELESTIAL is a co-op puzzle game for two iPhones, drawn in a realistic anime / m
 | Need | Notes |
 |---|---|
 | **Xcode 16 or later** (Mac App Store) | The project uses Xcode 16 folder-synced groups. Older Xcode can't open it. |
+| **Metal Toolchain** | Compiles the manga shaders (`Shared/Manga.metal`). Recent Xcode ships it separately: run `xcodebuild -downloadComponent MetalToolchain` once, or accept Xcode's prompt. |
 | 2× iPhone on **iOS 17+** | iPhone 11 or later for Ultra-Wideband ranging. The simulator works for testing. |
 | Apple ID | A free account is enough to sideload onto your own phones |
 
@@ -97,6 +98,8 @@ Celestial/
   Control/ControlView.swift dark control room, intercom clock, lamp-lit manual, search
   Shared/UI.swift          palette, panels/keys, glowing clocks, warning signs, range panel, end screen
   Shared/Art.swift         drawings: helmet badge, ship badge, space backdrop
+  Shared/Manga.metal       screentone / hatching / speed-line shaders
+  Shared/Sound.swift       synthesised sound effects and ambience
   Shared/Tilt.swift        device tilt for the manual's parallax
   Shared/Orientation.swift landscape lock for the Astronaut, portrait for everything else
 ```
@@ -115,6 +118,18 @@ Realistic anime / manga sci-fi, drawn entirely in code:
 **Cockpit.** The flight deck is a ring of five window bays around the pilot's eye: roof, glass, glare shield, slanted instrument face and lower body. Each surface is an ordinary SwiftUI view mapped onto its 3D quad with an exact perspective transform (a square-to-quad homography in `projectionEffect`), so the panels stay sharp and correctly foreshortened as you look around.
 - The stars outside are real 3D points. They stream past at a speed set by β and stretch into motion-blur streaks. As the ship nears light speed they red-shift from white through amber to deep red, and a red glow builds ahead.
 - Consoles show live previews (radar sweep, comms waveform, wiring, reactor glyphs, shield hexes, the charge clock) with a blinking red warning triangle until sealed.
+
+**Manga print shaders** (`Shared/Manga.metal`, GPU, applied with SwiftUI `colorEffect`). These are rebuilt from the screentone, hatching and cross-hatching materials in the team's *Manga shaders* Blender set:
+- Shading is re-printed like a manga page: flat light tone where lit, a 45° screentone dot screen in mid-shadow, diagonal hatching below that, and cross-hatching in the deepest shadow.
+- On the cockpit it runs inside each perspective-mapped surface, so the dots and hatch lines foreshorten with the 3D panels. It is also applied to UI panels, keys, planets, the control room and the lamp falloff on the manual's paper edges.
+- `speedLines` draws manga focus lines rushing in through the windows as the ship nears c.
+
+**Sound** (`Shared/Sound.swift`) is synthesised at launch with AVAudioEngine, so there are no audio files:
+- Key clicks, console taps, modal open/close, page flips.
+- A buzzer on strikes, a chime per sealed lock, a win fanfare or a low boom at the end.
+- A double beep every two seconds in the last minute.
+- A drive hum on the Astronaut's phone that climbs in pitch with β, and static crackle at Mission Control as the manual decays.
+- It respects the silent switch, and the lobby has a mute key.
 
 **Mission Control** sits in a dark room under one warm desk lamp. The manual is a paper page on a steel clipboard, printed in a serif face, and glitched words break into pink and cyan noise.
 

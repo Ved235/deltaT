@@ -221,6 +221,7 @@ private struct WirePuzzle: View {
                             if let d = drag, let j = rp.firstIndex(where: { hypot($0.x - v.location.x, $0.y - v.location.y) < 48 }) {
                                 links = links.filter { $0.value != j }
                                 links[d.from] = j
+                                Sound.play(.toggle)
                             }
                             drag = nil
                         }
@@ -307,6 +308,7 @@ private struct GlyphPuzzle: View {
     }
 
     private func press(_ g: String) {
+        Sound.play(.key)
         if ship.bomb.glyphAnswer[progress] == g {
             progress += 1
             if progress == 6 { ship.solve(.reactor) }
@@ -325,7 +327,7 @@ private struct ShieldPuzzle: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            HexFlower(lit: on) { n in on.formSymmetricDifference([n]) }.frame(width: 250, height: 220)
+            HexFlower(lit: on) { n in on.formSymmetricDifference([n]); Sound.play(.toggle) }.frame(width: 250, height: 220)
             VStack(spacing: 14) {
               Text("STATUS LIGHTS").caption()
               HStack(spacing: 22) {
@@ -363,7 +365,7 @@ private struct NavPuzzle: View {
               Text("IDENTIFY THE CONSTELLATION · LOCK DESTINATION").caption().multilineTextAlignment(.center)
               LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                   ForEach(bomb.planets, id: \.self) { name in
-                      Button { name == bomb.planetAnswer ? ship.solve(.navigation) : ship.strike() } label: {
+                      Button { Sound.play(.key); name == bomb.planetAnswer ? ship.solve(.navigation) : ship.strike() } label: {
                           HStack(spacing: 8) {
                               ShadedPlanet(name: name).frame(width: 34, height: 34)
                               Text(name).font(Theme.font(15, .heavy)).foregroundStyle(Theme.snow)

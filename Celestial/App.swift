@@ -78,6 +78,7 @@ private struct LobbyView: View {
             }
             .padding(20)
         }
+        .overlay(alignment: .topTrailing) { SoundToggle().padding(.trailing, 16).padding(.top, 4) }
         .foregroundStyle(Theme.snow)
     }
 
@@ -114,7 +115,7 @@ private struct LobbyView: View {
 
     private func roleCard(_ r: Role, _ title: String, _ note: String, @ViewBuilder art: () -> some View) -> some View {
         let on = role == r
-        return Button { role = r } label: {
+        return Button { role = r; Sound.play(.toggle) } label: {
             VStack(spacing: 6) {
                 art()
                 Text(title).font(Theme.display(11)).foregroundStyle(on ? Theme.amber.mixed(.white, 0.4) : Theme.snow.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.7)
@@ -148,5 +149,21 @@ private struct LobbyView: View {
             Button("CANCEL") { mission.leave() }.buttonStyle(KeyButton(tint: Theme.metal))
         }
         .chunk(padding: 20)
+    }
+}
+
+/// Speaker key in the lobby; the choice is remembered.
+private struct SoundToggle: View {
+    @State private var muted = Sound.shared.muted
+    var body: some View {
+        Button {
+            muted.toggle()
+            Sound.shared.muted = muted
+            if !muted { Sound.play(.toggle) }
+        } label: {
+            IconChip(symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", fill: Theme.panelHi,
+                     tint: muted ? Theme.snow.opacity(0.5) : Theme.amber, size: 34)
+        }
+        .accessibilityLabel(muted ? "Sound off" : "Sound on")
     }
 }

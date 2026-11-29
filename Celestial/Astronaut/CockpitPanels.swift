@@ -102,6 +102,8 @@ private struct Bezel: View {
                 shape.fill(Color.black.opacity(0.2))
                     .mask(LinearGradient(stops: [.init(color: .clear, location: 0.62), .init(color: .black, location: 0.62)], startPoint: .top, endPoint: .bottom))
             }
+            .compositingGroup()
+            .mangaTone(spacing: 3.5, strength: 1, lo: 0.03, hi: 0.24)
             .overlay(shape.inset(by: 1.3).stroke(LinearGradient(colors: [.white.opacity(0.3), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.7))
             .overlay(shape.strokeBorder(Theme.ink, lineWidth: Theme.line))
             .shadow(color: .black.opacity(0.7), radius: 4, y: 3)
