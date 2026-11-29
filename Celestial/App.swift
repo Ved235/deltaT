@@ -25,8 +25,8 @@ struct RootView: View {
             if mission.linkState == .lost {
                 Button { mission.leave() } label: {
                     Label("PARTNER DISCONNECTED · TAP TO LEAVE", systemImage: "wifi.exclamationmark")
-                        .font(Theme.font(13, .heavy)).foregroundStyle(Theme.snow).padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Capsule().fill(Theme.red)).overlay(Capsule().strokeBorder(Theme.ink, lineWidth: Theme.line))
+                        .font(Theme.font(13, .black)).foregroundStyle(Theme.snow).padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(Capsule().fill(Theme.red)).overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 3))
                 }
                 .padding(.top, 4)
             }
@@ -47,10 +47,10 @@ private struct LobbyView: View {
         ZStack {
             SpaceBackdrop()
                 .overlay(alignment: .bottomTrailing) {      // Kenney planet (CC0); overlay so it never sizes the layout
-                    ShadedPlanet(name: "DRAX", light: UnitPoint(x: 0.15, y: 0.1)).frame(width: 520, height: 520).offset(x: 190, y: 250)
+                    Sprite.planet("DRAX").resizable().scaledToFit().frame(width: 520, height: 520).offset(x: 190, y: 250)
                 }
                 .overlay(alignment: .topLeading) {
-                    ShadedPlanet(name: "ELYSIA").frame(width: 90, height: 90).offset(x: 22, y: 70)
+                    Sprite.planet("ELYSIA").resizable().scaledToFit().frame(width: 90, height: 90).offset(x: 22, y: 70)
                 }
                 .clipped()
                 .ignoresSafeArea()
@@ -60,10 +60,10 @@ private struct LobbyView: View {
                 HStack(alignment: .center, spacing: 10) {
                     ShipBadge(flame: 0.5).frame(width: 52, height: 78).rotationEffect(.degrees(12))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("CELESTIAL").font(Theme.display(34)).kerning(2)
-                            .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFFF1D0), Theme.amber, Theme.orange.mixed(.black, 0.2)], startPoint: .top, endPoint: .bottom))
-                            .inked(0.8, drop: 3).glow(Theme.amber, 6)
-                        Text("OUT OF SYNC").font(Theme.font(15, .heavy)).kerning(6).foregroundStyle(Theme.snow.opacity(0.85)).inked(0.6, drop: 2)
+                        // Kenney Future has capitals only; the lower-case t is set in rounded italic, as in Δt.
+                        (Text("DELTA ").font(Theme.display(44)) + Text("t").font(Theme.font(56, .black).italic()))
+                            .foregroundStyle(Theme.amber).inked(3, drop: 5)
+                            .accessibilityLabel("Delta t")
                     }
                 }
                 Text("Two phones. One bomb. Time bends with distance.")
@@ -78,7 +78,6 @@ private struct LobbyView: View {
             }
             .padding(20)
         }
-        .overlay(alignment: .topTrailing) { SoundToggle().padding(.trailing, 16).padding(.top, 4) }
         .foregroundStyle(Theme.snow)
     }
 
@@ -87,25 +86,24 @@ private struct LobbyView: View {
             VStack(spacing: 12) {
                 Text("PICK YOUR ROLE").caption()
                 HStack(spacing: 10) {
-                    roleCard(.astronaut, "ASTRONAUT", "Fly the ship, defuse the charge") { HelmetBadge().frame(width: 62, height: 62) }
+                    roleCard(.astronaut, "ASTRONAUT", "Walk the ship, defuse the charge") { AstronautBadge().frame(width: 44, height: 62) }
                     roleCard(.control, "MISSION CONTROL", "Read the manual, guide the crew") {
-                        Image(systemName: "book.pages.fill").font(.system(size: 34, weight: .regular))
-                            .foregroundStyle(LinearGradient(colors: [Theme.paper, Theme.paper2.mixed(.black, 0.3)], startPoint: .top, endPoint: .bottom))
-                            .inked(0.6, drop: 3).frame(height: 62)
+                        Image(systemName: "book.pages.fill").font(.system(size: 34, weight: .black)).foregroundStyle(Theme.amber)
+                            .inked(2, drop: 3).frame(height: 62)
                     }
                 }
-                Button("CREATE ROOM") { mission.host(as: role) }.buttonStyle(KeyButton(size: 18))
+                Button("CREATE ROOM") { mission.host(as: role) }.buttonStyle(ChunkyButton(size: 18))
             }
             .chunk()
             VStack(spacing: 12) {
                 Text("OR JOIN A ROOM").caption()
                 HStack(spacing: 10) {
-                    TextField("", text: $code, prompt: Text("CODE").foregroundStyle(Theme.amber.opacity(0.25)))
-                        .font(Theme.mono(24)).kerning(6).multilineTextAlignment(.center).foregroundStyle(Theme.amber.mixed(.white, 0.4)).tint(Theme.amber).codeField()
+                    TextField("", text: $code, prompt: Text("CODE").foregroundStyle(Theme.ink.opacity(0.3)))
+                        .font(Theme.font(26, .black)).kerning(6).multilineTextAlignment(.center).foregroundStyle(Theme.ink).codeField()
                         .onChange(of: code) { code = String(code.uppercased().filter(\.isLetter).prefix(4)) }
                         .padding(.vertical, 8)
-                        .background(ScreenGlass(radius: 10, tint: Theme.amber))
-                    Button("JOIN") { mission.join(code: code) }.buttonStyle(KeyButton(tint: Theme.cyan, size: 18)).frame(width: 110)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.paper).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.ink, lineWidth: 3)))
+                    Button("JOIN") { mission.join(code: code) }.buttonStyle(ChunkyButton(tint: Theme.cyan, size: 18)).frame(width: 110)
                         .disabled(code.count != 4)
                 }
             }
@@ -118,17 +116,15 @@ private struct LobbyView: View {
         return Button { role = r; Sound.play(.toggle) } label: {
             VStack(spacing: 6) {
                 art()
-                Text(title).font(Theme.display(11)).foregroundStyle(on ? Theme.amber.mixed(.white, 0.4) : Theme.snow.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(note).font(Theme.font(12, .medium)).foregroundStyle(Theme.snow.opacity(on ? 0.75 : 0.5))
+                Text(title).font(Theme.display(12)).foregroundStyle(on ? Theme.ink : Theme.snow).lineLimit(1).minimumScaleFactor(0.7)
+                Text(note).font(Theme.font(11, .semibold)).foregroundStyle(on ? Theme.ink.opacity(0.7) : Theme.snow.opacity(0.55))
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, minHeight: 132)
             .padding(.horizontal, 6)
-            .background(Slab(fill: on ? Theme.panelHi : Theme.panel, radius: 14, drop: on ? 6 : 2))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.amber.opacity(on ? 0.9 : 0), lineWidth: 1.2)
-                    .shadow(color: Theme.amber.opacity(on ? 0.7 : 0), radius: 6)
-            }
+            .background(Slab(fill: on ? Theme.amber : Theme.panelHi, radius: 16, line: 3, drop: on ? 2 : 5))
+            .offset(y: on ? 3 : 0)
+            .padding(.bottom, 5)
         }
         .buttonStyle(.plain)
         .animation(.snappy(duration: 0.12), value: on)
@@ -139,31 +135,16 @@ private struct LobbyView: View {
             Text(title).caption()
             HStack(spacing: 8) {
                 ForEach(Array(code.enumerated()), id: \.offset) { _, ch in
-                    GlowClock(text: String(ch), tint: Theme.amber, size: 38)
+                    Text(String(ch)).font(Theme.font(38, .black)).foregroundStyle(Theme.ink)
                         .frame(width: 54, height: 64)
-                        .background(ScreenGlass(radius: 10, tint: Theme.amber))
+                        .background(Slab(fill: Theme.amber, radius: 12, line: 3, drop: 5))
                 }
             }
+            .padding(.bottom, 5)
             ProgressView().tint(Theme.amber).controlSize(.large)
             Text(note).font(Theme.font(13, .semibold)).foregroundStyle(Theme.snow.opacity(0.7)).multilineTextAlignment(.center)
-            Button("CANCEL") { mission.leave() }.buttonStyle(KeyButton(tint: Theme.metal))
+            Button("CANCEL") { mission.leave() }.buttonStyle(ChunkyButton(tint: Theme.metal))
         }
         .chunk(padding: 20)
-    }
-}
-
-/// Speaker key in the lobby; the choice is remembered.
-private struct SoundToggle: View {
-    @State private var muted = Sound.shared.muted
-    var body: some View {
-        Button {
-            muted.toggle()
-            Sound.shared.muted = muted
-            if !muted { Sound.play(.toggle) }
-        } label: {
-            IconChip(symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", fill: Theme.panelHi,
-                     tint: muted ? Theme.snow.opacity(0.5) : Theme.amber, size: 34)
-        }
-        .accessibilityLabel(muted ? "Sound off" : "Sound on")
     }
 }

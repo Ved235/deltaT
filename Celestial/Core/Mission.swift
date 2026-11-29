@@ -21,7 +21,7 @@ import UIKit
     var page = 0                   // manual page open on Mission Control
     let glitch = GlitchField()
 
-    var gamma: Double { Tuning.gamma(distance) }
+    var rate: Double { Tuning.clockRate(distance) }
 
     @ObservationIgnored private let link = PeerLink()
     @ObservationIgnored private let ranging: RangingProvider
@@ -83,7 +83,7 @@ import UIKit
         timer?.invalidate(); timer = nil
         ship = nil; manual = nil; role = nil
         linkState = .idle
-        Sound.shared.ambience(hum: 0, pitch: 1, crackle: 0)
+        Sound.shared.ambience(hum: 0, pitch: 1)
     }
 
     func newMission() {
@@ -165,15 +165,13 @@ import UIKit
         timer = t
     }
 
-    /// Ambience follows the game: drive hum climbs with β on the ship, static crackles with signal decay
-    /// at Mission Control; both phones beep every two seconds in the last minute.
+    /// Ambience follows the game: the galaxy-warp drive hum climbs with β on the ship;
+    /// both phones beep every two seconds in the last minute.
     private func audio() {
-        let status = ship?.status(gamma: gamma) ?? remote
+        let status = ship?.status(rate: rate) ?? remote
         let playing = status.phase == .playing
         let beta = Tuning.beta(distance)
-        Sound.shared.ambience(hum: ship != nil && playing ? 0.55 + 0.45 * beta : 0,
-                              pitch: 1 + 1.4 * beta * beta,
-                              crackle: manual != nil && playing ? Tuning.glitch(distance) / Tuning.maxGlitch : 0)
+        Sound.shared.ambience(hum: ship != nil && playing ? 0.55 + 0.45 * beta : 0, pitch: 1 + 1.4 * beta * beta)
         let beat = Int(status.remaining / 2)
         if playing, status.remaining < 60, status.remaining > 0, beat != alarmBeat { Sound.play(.alarm) }
         alarmBeat = beat
@@ -184,9 +182,9 @@ import UIKit
         let dt = min(now.timeIntervalSince(last), 0.1)
         last = now
         if let ship {
-            ship.tick(dt, gamma: gamma)
+            ship.tick(dt, rate: rate)
             statusClock += dt
-            if statusClock >= 0.2 { statusClock = 0; link.send(.status(ship.status(gamma: gamma))) }
+            if statusClock >= 0.2 { statusClock = 0; link.send(.status(ship.status(rate: rate))) }
         }
         audio()
         if let manual {

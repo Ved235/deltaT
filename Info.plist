@@ -8,8 +8,13 @@
 		<string>_celestial._udp</string>
 	</array>
 	<key>NSNearbyInteractionAllowOnceUsageDescription</key>
-	<string>Celestial measures the distance to your partner phone with Ultra-Wideband. The distance bends time on the ship.</string>
+	<string>Delta t measures the distance to your partner phone with Ultra-Wideband. The distance bends time on the ship.</string>
 	<key>NSNearbyInteractionUsageDescription</key>
-	<string>Celestial measures the distance to your partner phone with Ultra-Wideband. The distance bends time on the ship.</string>
+	<string>Delta t measures the distance to your partner phone with Ultra-Wideband. The distance bends time on the ship.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>KenneyFuture.ttf</string>
+		<string>KenneyFutureNarrow.ttf</string>
+	</array>
 </dict>
 </plist>
