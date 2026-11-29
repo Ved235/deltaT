@@ -1,0 +1,148 @@
+import SwiftUI
+
+@main
+struct CelestialApp: App {
+    #if canImport(UIKit)
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    #endif
+    @State private var mission = Mission()
+    var body: some Scene {
+        WindowGroup {
+            RootView().environment(mission).preferredColorScheme(.dark)
+        }
+    }
+}
+
+/// Each phone shows exactly one interface: lobby, astronaut deck or mission-control manual.
+struct RootView: View {
+    @Environment(Mission.self) private var mission
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if let ship = mission.ship { ShipView(ship: ship) }
+            else if let manual = mission.manual { ControlView(manual: manual) }
+            else { LobbyView() }
+            if mission.linkState == .lost {
+                Button { mission.leave() } label: {
+                    Label("PARTNER DISCONNECTED · TAP TO LEAVE", systemImage: "wifi.exclamationmark")
+                        .font(Theme.font(13, .black)).foregroundStyle(Theme.snow).padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(Capsule().fill(Theme.red)).overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 3))
+                }
+                .padding(.top, 4)
+            }
+        }
+        .background(Theme.bg)
+        #if canImport(UIKit)
+        .onChange(of: mission.role, initial: true) { _, r in Orientation.lock(r == .astronaut ? .landscape : .portrait) }
+        #endif
+    }
+}
+
+private struct LobbyView: View {
+    @Environment(Mission.self) private var mission
+    @State private var role = Role.astronaut
+    @State private var code = ""
+
+    var body: some View {
+        ZStack {
+            SpaceBackdrop()
+                .overlay(alignment: .bottomTrailing) {      // Kenney planet (CC0); overlay so it never sizes the layout
+                    Sprite.planet("DRAX").resizable().scaledToFit().frame(width: 520, height: 520).offset(x: 190, y: 250)
+                }
+                .overlay(alignment: .topLeading) {
+                    Sprite.planet("ELYSIA").resizable().scaledToFit().frame(width: 90, height: 90).offset(x: 22, y: 70)
+                }
+                .clipped()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            VStack(spacing: 16) {
+                Spacer(minLength: 0)
+                HStack(alignment: .center, spacing: 10) {
+                    ShipBadge(flame: 0.5).frame(width: 52, height: 78).rotationEffect(.degrees(12))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("CELESTIAL").font(Theme.display(40)).foregroundStyle(Theme.amber).inked(3, drop: 5)
+                        Text("OUT OF SYNC").font(Theme.display(16)).foregroundStyle(Theme.snow).inked(2, drop: 3)
+                    }
+                }
+                Text("Two phones. One bomb. Time bends with distance.")
+                    .font(Theme.font(14, .bold)).foregroundStyle(Theme.snow.opacity(0.75))
+                Spacer(minLength: 0)
+                switch mission.linkState {
+                case .hosting(let c): waiting(title: "ROOM CODE", code: c, note: "Your partner taps JOIN and types this code.")
+                case .joining(let c): waiting(title: "SEARCHING FOR", code: c, note: "Keep both phones close, with Wi-Fi and Bluetooth on.")
+                default: menu
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+        }
+        .foregroundStyle(Theme.snow)
+    }
+
+    private var menu: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 12) {
+                Text("PICK YOUR ROLE").caption()
+                HStack(spacing: 10) {
+                    roleCard(.astronaut, "ASTRONAUT", "Walk the ship, defuse the charge") { AstronautBadge().frame(width: 44, height: 62) }
+                    roleCard(.control, "MISSION CONTROL", "Read the manual, guide the crew") {
+                        Image(systemName: "book.pages.fill").font(.system(size: 34, weight: .black)).foregroundStyle(Theme.amber)
+                            .inked(2, drop: 3).frame(height: 62)
+                    }
+                }
+                Button("CREATE ROOM") { mission.host(as: role) }.buttonStyle(ChunkyButton(size: 18))
+            }
+            .chunk()
+            VStack(spacing: 12) {
+                Text("OR JOIN A ROOM").caption()
+                HStack(spacing: 10) {
+                    TextField("", text: $code, prompt: Text("CODE").foregroundStyle(Theme.ink.opacity(0.3)))
+                        .font(Theme.font(26, .black)).kerning(6).multilineTextAlignment(.center).foregroundStyle(Theme.ink).codeField()
+                        .onChange(of: code) { code = String(code.uppercased().filter(\.isLetter).prefix(4)) }
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.paper).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.ink, lineWidth: 3)))
+                    Button("JOIN") { mission.join(code: code) }.buttonStyle(ChunkyButton(tint: Theme.cyan, size: 18)).frame(width: 110)
+                        .disabled(code.count != 4)
+                }
+            }
+            .chunk()
+        }
+    }
+
+    private func roleCard(_ r: Role, _ title: String, _ note: String, @ViewBuilder art: () -> some View) -> some View {
+        let on = role == r
+        return Button { role = r } label: {
+            VStack(spacing: 6) {
+                art()
+                Text(title).font(Theme.display(12)).foregroundStyle(on ? Theme.ink : Theme.snow).lineLimit(1).minimumScaleFactor(0.7)
+                Text(note).font(Theme.font(11, .semibold)).foregroundStyle(on ? Theme.ink.opacity(0.7) : Theme.snow.opacity(0.55))
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 132)
+            .padding(.horizontal, 6)
+            .background(Slab(fill: on ? Theme.amber : Theme.panelHi, radius: 16, line: 3, drop: on ? 2 : 5))
+            .offset(y: on ? 3 : 0)
+            .padding(.bottom, 5)
+        }
+        .buttonStyle(.plain)
+        .animation(.snappy(duration: 0.12), value: on)
+    }
+
+    private func waiting(title: String, code: String, note: String) -> some View {
+        VStack(spacing: 14) {
+            Text(title).caption()
+            HStack(spacing: 8) {
+                ForEach(Array(code.enumerated()), id: \.offset) { _, ch in
+                    Text(String(ch)).font(Theme.font(38, .black)).foregroundStyle(Theme.ink)
+                        .frame(width: 54, height: 64)
+                        .background(Slab(fill: Theme.amber, radius: 12, line: 3, drop: 5))
+                }
+            }
+            .padding(.bottom, 5)
+            ProgressView().tint(Theme.amber).controlSize(.large)
+            Text(note).font(Theme.font(13, .semibold)).foregroundStyle(Theme.snow.opacity(0.7)).multilineTextAlignment(.center)
+            Button("CANCEL") { mission.leave() }.buttonStyle(ChunkyButton(tint: Theme.metal))
+        }
+        .chunk(padding: 20)
+    }
+}
