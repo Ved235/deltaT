@@ -36,7 +36,7 @@ struct Manual {
     init(rules r: Rulebook) {
         let b = Builder()
         b.page("§0", "BRIEFING", "book.closed.fill", keys: "help rules strikes distance range dilation") {
-            b.text("The astronaut aboard CELESTIAL carries a singularity charge sealed by five locks. Each lock is a console in a different room.")
+            b.text("The astronaut aboard CELESTIAL carries a singularity charge sealed by five locks. Each lock is a console on the flight deck, and every unsealed console shows a red warning sign.")
             b.text("You cannot see the ship. The astronaut cannot see this manual. Talk to each other.")
             b.text("Every wrong input is a strike. Strikes are shared by all consoles. Three strikes overload the charge.")
             b.text("RANGE PROTOCOL: the distance between your two terminals sets the ship's velocity. Farther apart, the ship nears light speed and its clock slows, buying the astronaut time. The price is signal decay: words in this manual corrupt into noise and back. Close together the manual is clear, but the charge counts down at full speed.")
