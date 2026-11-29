@@ -57,10 +57,12 @@ struct Rulebook {
     func code(_ letter: Character) -> String { morse.first { $0.letter == letter }?.code ?? "" }
 
     static func pattern(_ rng: inout SeededRNG, count: Int = 5, gap: CGFloat = 0.22) -> [CGPoint] {
-        var pts: [CGPoint] = []
-        while pts.count < count {
+        var pts: [CGPoint] = [], tries = 0
+        while pts.count < count, tries < 500 {
+            tries += 1
             let p = CGPoint(x: .random(in: 0.1...0.9, using: &rng), y: .random(in: 0.1...0.9, using: &rng))
-            if pts.allSatisfy({ hypot($0.x - p.x, $0.y - p.y) > gap }) { pts.append(p) }
+            let minGap = tries > 300 ? gap * 0.5 : gap
+            if pts.allSatisfy({ hypot($0.x - p.x, $0.y - p.y) > minGap }) { pts.append(p) }
         }
         return pts
     }

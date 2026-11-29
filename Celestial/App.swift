@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @main
 struct CelestialApp: App {
@@ -8,7 +11,10 @@ struct CelestialApp: App {
     @State private var mission = Mission()
     var body: some Scene {
         WindowGroup {
-            RootView().environment(mission).preferredColorScheme(.dark)
+            RootView()
+                .environment(mission)
+                .preferredColorScheme(.dark)
+                .onAppear { Sound.shared.prewarm() }
         }
     }
 }
@@ -33,7 +39,12 @@ struct RootView: View {
         }
         .background(Theme.bg)
         #if canImport(UIKit)
-        .onChange(of: mission.role, initial: true) { _, r in Orientation.lock(r == .astronaut ? .landscape : .portrait) }
+        .onChange(of: mission.role, initial: true) { _, r in
+            // Dismiss any active keyboard responder BEFORE rotating window geometry so UIKit
+            // never gets stuck in a broken landscape/portrait keyboard state!
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            Orientation.lock(r == .astronaut ? .landscape : .portrait)
+        }
         #endif
     }
 }
@@ -42,41 +53,63 @@ private struct LobbyView: View {
     @Environment(Mission.self) private var mission
     @State private var role = Role.astronaut
     @State private var code = ""
+    @State private var muted = Sound.shared.muted
+    @FocusState private var codeFocused: Bool
 
     var body: some View {
-        ZStack {
-            SpaceBackdrop()
-                .overlay(alignment: .bottomTrailing) {      // Kenney planet (CC0); overlay so it never sizes the layout
-                    Sprite.planet("DRAX").resizable().scaledToFit().frame(width: 520, height: 520).offset(x: 190, y: 250)
-                }
-                .overlay(alignment: .topLeading) {
-                    Sprite.planet("ELYSIA").resizable().scaledToFit().frame(width: 90, height: 90).offset(x: 22, y: 70)
-                }
-                .clipped()
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            VStack(spacing: 16) {
-                Spacer(minLength: 0)
-                HStack(alignment: .center, spacing: 10) {
-                    ShipBadge(flame: 0.5).frame(width: 52, height: 78).rotationEffect(.degrees(12))
-                    VStack(alignment: .leading, spacing: 2) {
-                        // Kenney Future has capitals only; the lower-case t is set in rounded italic, as in Δt.
-                        (Text("DELTA ").font(Theme.display(44)) + Text("t").font(Theme.font(56, .black).italic()))
-                            .foregroundStyle(Theme.amber).inked(3, drop: 5)
-                            .accessibilityLabel("Delta t")
+        GeometryReader { geo in
+            ZStack {
+                SpaceBackdrop()
+                    .overlay(alignment: .bottomTrailing) {
+                        Sprite.planet("DRAX").resizable().scaledToFit().frame(width: 520, height: 520).offset(x: 190, y: 250)
                     }
+                    .overlay(alignment: .topLeading) {
+                        Sprite.planet("ELYSIA").resizable().scaledToFit().frame(width: 90, height: 90).offset(x: 22, y: 70)
+                    }
+                    .clipped()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+
+                ScrollView {
+                    VStack(spacing: 16) {
+                        HStack {
+                            Spacer()
+                            Button {
+                                muted.toggle()
+                                Sound.shared.muted = muted
+                                if !muted { Sound.play(.toggle) }
+                            } label: {
+                                IconChip(symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                         fill: muted ? Theme.panelHi : Theme.amber,
+                                         tint: muted ? Theme.snow.opacity(0.7) : Theme.ink,
+                                         size: 38)
+                            }
+                            .accessibilityLabel(muted ? "Unmute sound" : "Mute sound")
+                        }
+                        Spacer(minLength: 8)
+                        HStack(alignment: .center, spacing: 10) {
+                            ShipBadge(flame: 0.5).frame(width: 52, height: 78).rotationEffect(.degrees(12))
+                            VStack(alignment: .leading, spacing: 2) {
+                                (Text("DELTA ").font(Theme.display(44)) + Text("t").font(Theme.font(56, .black).italic()))
+                                    .foregroundStyle(Theme.amber).inked(3, drop: 5)
+                                    .accessibilityLabel("Delta t")
+                            }
+                        }
+
+                        Spacer(minLength: 8)
+                        switch mission.linkState {
+                        case .hosting(let c): waiting(title: "ROOM CODE", code: c, note: "Your partner taps JOIN and types this code.")
+                        case .joining(let c): waiting(title: "SEARCHING FOR", code: c, note: "Keep both phones close, with Bluetooth on.")
+                        default: menu
+                        }
+                        Spacer(minLength: 8)
+                    }
+                    .padding(20)
+                    .frame(minHeight: geo.size.height)
                 }
-                Text("Two phones. One bomb. Time bends with distance.")
-                    .font(Theme.font(14, .bold)).foregroundStyle(Theme.snow.opacity(0.75))
-                Spacer(minLength: 0)
-                switch mission.linkState {
-                case .hosting(let c): waiting(title: "ROOM CODE", code: c, note: "Your partner taps JOIN and types this code.")
-                case .joining(let c): waiting(title: "SEARCHING FOR", code: c, note: "Keep both phones close, with Wi-Fi and Bluetooth on.")
-                default: menu
-                }
-                Spacer(minLength: 0)
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
             }
-            .padding(20)
         }
         .foregroundStyle(Theme.snow)
     }
@@ -86,25 +119,53 @@ private struct LobbyView: View {
             VStack(spacing: 12) {
                 Text("PICK YOUR ROLE").caption()
                 HStack(spacing: 10) {
-                    roleCard(.astronaut, "ASTRONAUT", "Walk the ship, defuse the charge") { AstronautBadge().frame(width: 44, height: 62) }
-                    roleCard(.control, "MISSION CONTROL", "Read the manual, guide the crew") {
+                    roleCard(.astronaut, "ASTRONAUT", "") { AstronautBadge().frame(width: 44, height: 62) }
+                    roleCard(.control, "MISSION CONTROL", "") {
                         Image(systemName: "book.pages.fill").font(.system(size: 34, weight: .black)).foregroundStyle(Theme.amber)
                             .inked(2, drop: 3).frame(height: 62)
                     }
                 }
-                Button("CREATE ROOM") { mission.host(as: role) }.buttonStyle(ChunkyButton(size: 18))
+                Button("CREATE ROOM") {
+                    codeFocused = false
+                    mission.host(as: role)
+                }
+                .buttonStyle(ChunkyButton(size: 18))
             }
             .chunk()
             VStack(spacing: 12) {
                 Text("OR JOIN A ROOM").caption()
                 HStack(spacing: 10) {
                     TextField("", text: $code, prompt: Text("CODE").foregroundStyle(Theme.ink.opacity(0.3)))
-                        .font(Theme.font(26, .black)).kerning(6).multilineTextAlignment(.center).foregroundStyle(Theme.ink).codeField()
-                        .onChange(of: code) { code = String(code.uppercased().filter(\.isLetter).prefix(4)) }
+                        .font(Theme.font(26, .black).monospaced())
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(Theme.ink)
+                        .codeField()
+                        .focused($codeFocused)
+                        .submitLabel(.join)
+                        .onSubmit {
+                            if code.count == 4 {
+                                codeFocused = false
+                                mission.join(code: code)
+                            }
+                        }
+                        .onChange(of: code) { _, newValue in
+                            let clean = String(newValue.uppercased().filter { $0.isASCII && $0.isLetter }.prefix(4))
+                            if clean != code { code = clean }
+                        }
                         .padding(.vertical, 8)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity)
                         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.paper).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.ink, lineWidth: 3)))
-                    Button("JOIN") { mission.join(code: code) }.buttonStyle(ChunkyButton(tint: Theme.cyan, size: 18)).frame(width: 110)
-                        .disabled(code.count != 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture { codeFocused = true }
+
+                    Button("JOIN") {
+                        codeFocused = false
+                        mission.join(code: code)
+                    }
+                    .buttonStyle(ChunkyButton(tint: Theme.cyan, size: 18))
+                    .frame(width: 110)
+                    .disabled(code.count != 4)
                 }
             }
             .chunk()
@@ -113,7 +174,11 @@ private struct LobbyView: View {
 
     private func roleCard(_ r: Role, _ title: String, _ note: String, @ViewBuilder art: () -> some View) -> some View {
         let on = role == r
-        return Button { role = r; Sound.play(.toggle) } label: {
+        return Button {
+            codeFocused = false
+            role = r
+            Sound.play(.toggle)
+        } label: {
             VStack(spacing: 6) {
                 art()
                 Text(title).font(Theme.display(12)).foregroundStyle(on ? Theme.ink : Theme.snow).lineLimit(1).minimumScaleFactor(0.7)

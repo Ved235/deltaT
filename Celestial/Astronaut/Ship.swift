@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 enum Dir: CaseIterable {
     case w, a, s, d
@@ -26,7 +29,7 @@ enum Deck {
         Room(name: "SHIELDS", rect: CGRect(x: 600, y: 300, width: 260, height: 200), station: .module(.shields),
              console: CGPoint(x: 780, y: 340), tint: Theme.cyan),
         Room(name: "CORE", rect: CGRect(x: 310, y: 530, width: 280, height: 260), station: .core,
-             console: CGPoint(x: 450, y: 645), tint: Theme.red),
+             console: CGPoint(x: 450, y: 673), tint: Theme.red),
         Room(name: "ELECTRICAL", rect: CGRect(x: 40, y: 840, width: 260, height: 210), station: .module(.electrical),
              console: CGPoint(x: 120, y: 880), tint: Theme.amber),
         Room(name: "CARGO", rect: CGRect(x: 600, y: 840, width: 260, height: 210), station: nil,
@@ -46,10 +49,63 @@ enum Deck {
         for r in walkable { p.addRoundedRect(in: r, cornerSize: CGSize(width: 18, height: 18)) }
         return p
     }()
-    static let spawn = CGPoint(x: 450, y: 740)
+    static let spawn = CGPoint(x: 450, y: 754)
     static let radius: CGFloat = 16
+    static let footOffset: CGFloat = 12
+    static let footRadius: CGFloat = 11
 
-    static func walkable(_ p: CGPoint) -> Bool { walkable.contains { $0.insetBy(dx: radius, dy: radius).contains(p) } }
+    enum Collider {
+        case rect(CGRect)
+        case ellipse(CGRect)
+
+        func blocks(_ feet: CGPoint, pad: CGFloat) -> Bool {
+            switch self {
+            case .rect(let r):
+                return r.insetBy(dx: -pad, dy: -pad).contains(feet)
+            case .ellipse(let r):
+                let rx = r.width / 2 + pad, ry = r.height / 2 + pad
+                guard rx > 0, ry > 0 else { return false }
+                let dx = (feet.x - r.midX) / rx, dy = (feet.y - r.midY) / ry
+                return dx * dx + dy * dy < 1
+            }
+        }
+    }
+
+    /// Solid colliders for consoles, engines, furniture and props across all seven rooms.
+    static let obstacles: [Collider] = [
+        // Navigation: wall console + two pilot chairs
+        .rect(CGRect(x: 414, y: 58, width: 72, height: 28)),
+        .rect(CGRect(x: 365, y: 124, width: 40, height: 36)),
+        .rect(CGRect(x: 495, y: 124, width: 40, height: 36)),
+        // Comms: wall console + satellite dish
+        .rect(CGRect(x: 84, y: 318, width: 72, height: 28)),
+        .ellipse(CGRect(x: 56, y: 426, width: 58, height: 44)),
+        // Shields: wall console + shield generator dome
+        .rect(CGRect(x: 744, y: 318, width: 72, height: 28)),
+        .ellipse(CGRect(x: 763, y: 426, width: 84, height: 50)),
+        // Core: central singularity charge pedestal
+        .ellipse(CGRect(x: 386, y: 638, width: 128, height: 76)),
+        // Electrical: wall console + two breaker cabinets
+        .rect(CGRect(x: 84, y: 858, width: 72, height: 28)),
+        .rect(CGRect(x: 180, y: 856, width: 44, height: 32)),
+        .rect(CGRect(x: 232, y: 856, width: 44, height: 32)),
+        // Cargo: three crates + two barrels
+        .rect(CGRect(x: 792, y: 878, width: 50, height: 42)),
+        .rect(CGRect(x: 800, y: 993, width: 46, height: 38)),
+        .rect(CGRect(x: 748, y: 1002, width: 40, height: 34)),
+        .ellipse(CGRect(x: 626, y: 1010, width: 28, height: 28)),
+        .ellipse(CGRect(x: 658, y: 1015, width: 28, height: 28)),
+        // Reactor: two coolant tanks + stand console
+        .rect(CGRect(x: 330, y: 1146, width: 60, height: 66)),
+        .rect(CGRect(x: 510, y: 1146, width: 60, height: 66)),
+        .rect(CGRect(x: 416, y: 1236, width: 68, height: 35)),
+    ]
+
+    static func walkable(_ p: CGPoint) -> Bool {
+        guard walkable.contains(where: { $0.insetBy(dx: radius, dy: radius).contains(p) }) else { return false }
+        let feet = CGPoint(x: p.x, y: p.y + footOffset)
+        return !obstacles.contains { $0.blocks(feet, pad: footRadius) }
+    }
 }
 
 @Observable final class Ship {
@@ -70,6 +126,10 @@ enum Deck {
     private(set) var solved: Set<Module> = []
     private(set) var phase = MissionPhase.playing
 
+    @ObservationIgnored private var rawEarth = 0.0
+    @ObservationIgnored private var rawRemaining = Tuning.shipTime
+    @ObservationIgnored var onImportantChange: (() -> Void)?
+
     init(bomb: Bomb) { self.bomb = bomb }
 
     var nearby: Station? {
@@ -80,12 +140,15 @@ enum Deck {
     }
 
     func tick(_ dt: Double, rate: Double) {
-        time += dt
+        if open == nil { time += dt }                        // pause background 60 Hz deck redraws while a console is open
         guard phase == .playing else { return }
-        earth += dt
-        remaining = max(0, remaining - dt * rate)      // ship clock runs fast up close, slow far apart
-        if remaining == 0 { finish(.timeout); return }
-        guard open == nil else { moving = false; return }
+        rawEarth += dt
+        rawRemaining = max(0, rawRemaining - dt * rate)      // ship clock runs fast up close, slow far apart
+        // Publish clock ticks at 10 Hz (matching "%02d:%04.1f") so HUD/overlays don't rebuild at 60 Hz.
+        if Int(rawEarth * 10) != Int(earth * 10) { earth = rawEarth }
+        if rawRemaining == 0 || Int(rawRemaining * 10) != Int(remaining * 10) { remaining = rawRemaining }
+        if rawRemaining == 0 { finish(.timeout); return }
+        guard open == nil else { if moving { moving = false }; return }
 
         var v = keys.reduce(CGVector.zero) { CGVector(dx: $0.dx + $1.vector.dx, dy: $0.dy + $1.vector.dy) }
         let keyLen = hypot(v.dx, v.dy)
@@ -122,18 +185,29 @@ enum Deck {
     func solve(_ m: Module) {
         guard phase == .playing else { return }
         solved.insert(m)
-        if solved.count == Module.allCases.count { finish(.won) }
+        if solved.count == Module.allCases.count { finish(.won) } else { onImportantChange?() }
     }
 
     func strike() {
         guard phase == .playing else { return }
         strikes += 1
-        if strikes >= Tuning.maxStrikes { finish(.overload) }
+        if strikes >= Tuning.maxStrikes { finish(.overload) } else { onImportantChange?() }
     }
 
     func status(rate: Double) -> Status {
-        Status(remaining: remaining, rate: rate, earth: earth, strikes: strikes, solved: solved, phase: phase)
+        Status(remaining: rawRemaining, rate: rate, earth: rawEarth, strikes: strikes, solved: solved, phase: phase)
     }
 
-    private func finish(_ p: MissionPhase) { phase = p; open = nil; keys = []; stick = .zero }
+    private func finish(_ p: MissionPhase) {
+        #if canImport(UIKit)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+        remaining = rawRemaining
+        earth = rawEarth
+        phase = p
+        open = nil
+        keys = []
+        stick = .zero
+        onImportantChange?()
+    }
 }

@@ -127,8 +127,10 @@ private struct CoreStatus: View {
 // MARK: - 1 · Comms: stellar morse
 
 private struct MorsePuzzle: View {
+    @Environment(Mission.self) private var mission
     let ship: Ship
     @State private var entry = ""
+    @State private var alignWarning = false
     @FocusState private var typing: Bool
     private var codes: [String] { ship.bomb.wordCodes }
 
@@ -152,43 +154,136 @@ private struct MorsePuzzle: View {
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
               TextField("", text: $entry, prompt: Text("DECODED WORD").foregroundStyle(Theme.ink.opacity(0.35)))
                   .font(Theme.font(22, .bold)).multilineTextAlignment(.center).codeField()
-                  .focused($typing).onSubmit(transmit)
+                  .focused($typing)
+                  .submitLabel(.send)
+                  .onSubmit { transmit(fromKeyboard: true) }
+                  .onChange(of: entry) { _, newValue in
+                      let clean = String(newValue.uppercased().filter { $0.isASCII && $0.isLetter }.prefix(10))
+                      if clean != entry { entry = clean }
+                  }
                   .foregroundStyle(Theme.ink)
-                  .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.paper).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.ink, lineWidth: 3)))
-              Button("TRANSMIT", action: transmit).buttonStyle(ChunkyButton()).disabled(entry.isEmpty)
+                  .padding(10).background(RoundedRectangle(cornerRadius: 12).fill(Theme.paper).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.ink, lineWidth: 3)))
+              CommsAlignmentBox(highlightError: alignWarning)
+              Button("TRANSMIT") { transmit(fromKeyboard: false) }
+                  .buttonStyle(ChunkyButton(tint: mission.phonesAligned ? Theme.green : Theme.amber))
+                  .disabled(entry.isEmpty)
             }
-            .frame(width: 220)
+            .frame(width: 242)
+        }
+        .onChange(of: mission.phonesAligned) { _, aligned in
+            if aligned { alignWarning = false }
         }
     }
 
-    private func transmit() {
-        guard !entry.isEmpty else { return }
-        if entry.uppercased().filter(\.isLetter) == ship.bomb.word { ship.solve(.comms) } else { ship.strike(); entry = "" }
+    private func transmit(fromKeyboard: Bool = false) {
+        let guess = entry.uppercased().filter { $0.isASCII && $0.isLetter }
+        guard !guess.isEmpty else { return }
+        guard mission.phonesAligned else {
+            Sound.play(.alarm)
+            withAnimation(.snappy(duration: 0.2)) { alignWarning = true }
+            return
+        }
+        alignWarning = false
+        typing = false
+        // Defer view-destroying state mutation out of UITextField's synchronous textFieldShouldReturn:
+        // callback so UIKit cleanly unwinds focus before MorsePuzzle unmounts!
+        let applyResult = {
+            if guess == ship.bomb.word {
+                ship.solve(.comms)
+            } else {
+                entry = ""
+                ship.strike()
+            }
+        }
+        if fromKeyboard {
+            DispatchQueue.main.async(execute: applyResult)
+        } else {
+            applyResult()
+        }
+    }
+}
+
+/// Live horizontal phone-to-phone line-of-sight readout (±20° required on both devices).
+struct CommsAlignmentBox: View {
+    @Environment(Mission.self) private var mission
+    var highlightError = false
+    var onPaper = false
+
+    var body: some View {
+        let aligned = mission.phonesAligned
+        let border = highlightError && !aligned ? Theme.red : Theme.ink
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Image(systemName: aligned ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundStyle(aligned ? Theme.green : highlightError ? Theme.red : Theme.amber)
+                Text(aligned ? "BEAM LOCKED" : highlightError ? "POINT PHONES ROUGHLY TOGETHER" : "AIM PHONES ROUGHLY TOGETHER")
+                    .font(Theme.font(10, .black))
+                    .foregroundStyle(aligned ? Theme.green : highlightError ? Theme.red : Theme.amber)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }
+            beamRow(label: "YOU", deg: mission.localAzimuth, ok: mission.localPhoneAligned || (aligned && mission.localAzimuth == nil))
+            beamRow(label: "PARTNER", deg: mission.peerAzimuth, ok: mission.peerPhoneAligned || (aligned && mission.peerAzimuth == nil))
+        }
+        .padding(.horizontal, 9).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(onPaper ? Theme.ink.opacity(0.88) : Theme.panel)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(border, lineWidth: highlightError && !aligned ? 3 : 2))
+        )
+    }
+
+    private func beamRow(label: String, deg: Double?, ok: Bool) -> some View {
+        let status: String = if !mission.sensorRanging {
+            ok ? "READY (DEBUG)" : "UNALIGNED (DEBUG)"
+        } else if let d = deg {
+            ok ? String(format: "LOCKED %+.0f°", d) : String(format: "%+.0f° · TURN %@", d, d > 0 ? "RIGHT" : "LEFT")
+        } else if ok {
+            "LOCKED VIA PARTNER"
+        } else {
+            "TILT PHONES UPRIGHT"
+        }
+        return HStack(spacing: 4) {
+            Circle().fill(ok ? Theme.green : deg != nil ? Theme.amber : Theme.red).frame(width: 7, height: 7)
+            Text(label).font(Theme.font(9, .heavy)).foregroundStyle(Theme.snow.opacity(0.6))
+            Spacer(minLength: 2)
+            Text(status).font(Theme.font(9, .black)).monospacedDigit()
+                .foregroundStyle(ok ? Theme.green : deg != nil ? Theme.amber : Theme.red)
+        }
     }
 }
 
 /// Blinks the transmission on loop (dot = 1 unit, dash = 3, gaps 1 / 3 / 7).
 private struct Lamp: View {
-    let codes: [String]
+    private static let unit = 0.22
+    private let spans: [(Bool, Double)]
+    private let cycle: Double
+
+    init(codes: [String]) {
+        var s: [(Bool, Double)] = []
+        for c in codes {
+            for ch in c { s += [(true, ch == "." ? 1 : 3), (false, 1)] }
+            s.append((false, 2))
+        }
+        s.append((false, 4))
+        spans = s
+        cycle = max(s.reduce(0) { $0 + $1.1 } * Self.unit, Self.unit)
+    }
+
     var body: some View {
-        TimelineView(.animation) { tl in
-            let on = Self.isOn(codes, at: tl.date.timeIntervalSinceReferenceDate)
+        TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: Self.unit * 0.5)) { tl in
+            let on = isOn(at: tl.date.timeIntervalSinceReferenceDate)
             Circle().fill(on ? Theme.amber : Theme.panelHi).overlay(Circle().strokeBorder(Theme.ink, lineWidth: 2.5)).frame(width: 22, height: 22)
         }
     }
 
-    static func isOn(_ codes: [String], at t: Double) -> Bool {
-        let unit = 0.22
-        var spans: [(Bool, Double)] = []
-        for c in codes {
-            for s in c { spans += [(true, s == "." ? 1 : 3), (false, 1)] }
-            spans.append((false, 2))
-        }
-        spans.append((false, 4))
-        var x = t.truncatingRemainder(dividingBy: spans.reduce(0) { $0 + $1.1 } * unit) / unit
+    private func isOn(at t: Double) -> Bool {
+        var x = t.truncatingRemainder(dividingBy: cycle) / Self.unit
+        if x < 0 { x += cycle / Self.unit }
         for (on, len) in spans {
             if x < len { return on }
             x -= len

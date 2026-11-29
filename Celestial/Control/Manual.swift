@@ -42,9 +42,9 @@ struct Manual {
             b.text("RANGE PROTOCOL: the distance between your two terminals sets the ship's velocity. Farther apart, the ship nears light speed and its clock slows, buying the astronaut time. The price is signal decay: words in this manual corrupt into noise and back. Close together the manual is clear, but the charge clock runs fast, and huddled side by side it races at triple speed. Only at medium range does it keep true time.")
             b.text("LOCK INDEX: §1 COMMS stellar morse. §2 ELECTRICAL wiring bus. §3 REACTOR manifold seals. §4 SHIELDS hex priming. §5 NAVIGATION star chart.")
         }
-        b.page("§1", "COMMS · STELLAR MORSE", Module.comms.icon, keys: "morse code dots dashes letters transmission word") {
+        b.page("§1", "COMMS · STELLAR MORSE", Module.comms.icon, keys: "morse code dots dashes letters transmission word align point") {
             b.text("The comms console shows a transmission of pulses grouped into numbered letters. Short pulses are dots, long pulses are dashes.")
-            b.text("CELESTIAL does not use Earth morse. Decode every group with the stellar alphabet below only, then have the astronaut transmit the whole word.")
+            b.text("CELESTIAL does not use Earth morse. Decode every group with the stellar alphabet below only, then point both terminals roughly toward each other while the astronaut presses transmit.")
             b.add(.grid(header: [], cols: 2, toks: r.morse.map { b.tok(.morse($0.letter, $0.code)) }))
         }
         b.page("§2", "ELECTRICAL · WIRING BUS", Module.electrical.icon, keys: "wires colours colors labels connect red blue yellow green white purple") {
@@ -113,10 +113,20 @@ struct Manual {
     private(set) var frame: UInt64 = 0      // advances while anything is glitched; reseeds the noise
     @ObservationIgnored private var until: [Int: Date] = [:]
 
+    func reset() {
+        until.removeAll()
+        if !glitched.isEmpty { glitched = [] }
+        frame = 0
+    }
+
     func tick(range: Range<Int>, fraction: Double) {
+        if fraction <= 0.001 && until.isEmpty {
+            if !glitched.isEmpty { glitched = [] }
+            return
+        }
         let now = Date()
         until = until.filter { $0.value > now && range.contains($0.key) }
-        let target = min(Int((Double(range.count) * fraction).rounded()), range.count)
+        let target = range.isEmpty ? 0 : min(Int((Double(range.count) * fraction).rounded()), range.count)
         var tries = 0
         while until.count < target, tries < 400 {
             let id = Int.random(in: range)

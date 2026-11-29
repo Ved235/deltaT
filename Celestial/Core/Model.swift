@@ -43,8 +43,11 @@ struct Status: Codable, Equatable {
 }
 
 enum Message: Codable {
-    case start(seed: UInt64, senderRole: Role)
+    case start(seed: UInt64, senderRole: Role, senderHasUWB: Bool)
+    case capabilities(hasUWB: Bool)
     case distance(Double)
+    case alignment(Double?)      // horizontal azimuth in degrees; nil = no clear line of sight
+    case debugAlign(Bool)        // debug alignment toggle when UWB sensor is off
     case status(Status)
     case sensor(Bool)            // UWB on/off, mirrored on both phones
     case uwbToken(Data)          // archived NIDiscoveryToken
@@ -52,7 +55,7 @@ enum Message: Codable {
 
 /// All gameplay tuning in one place. Distances in metres.
 enum Tuning {
-    static let shipTime: Double = 420       // bomb clock, in ship seconds
+    static let shipTime: Double = 300       // bomb clock, in ship seconds
     static let maxStrikes = 3
     static let rangeSpan = 0.0...8.0        // slider span; UWB readings are clamped to it
     static let veryCloseRange = 0.6         // below: the charge clock races
@@ -63,11 +66,13 @@ enum Tuning {
     // Ship-clock seconds per real second in each band. Huddling together is punished hard;
     // only the medium band is neutral, and distance buys time at the cost of a glitching manual.
     static let veryCloseRate = 3.0
-    static let closeRate = 1.25
+    static let closeRate = 1.5
     static let farMinRate = 0.5             // at full range
     static let maxGlitch = 0.55             // share of manual tokens glitched at full range
     static let glitchLife = 1.0...2.0       // seconds a token stays scrambled
-    static let glitchRate = 0.08            // seconds between re-scrambles of glitched tokens
+    static let glitchRate = 0.18            // seconds between re-scrambles of glitched tokens
+    static let lowTimeAlarmInterval = 5.0   // real-world seconds between low-time warning beeps
+    static let alignmentLimitDegrees = 45.0 // generous ±45° horizontal cone for Comms transmit
 
     enum Tier { case veryClose, close, medium, far }
 

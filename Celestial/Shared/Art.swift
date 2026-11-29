@@ -33,14 +33,16 @@ enum Art {
     }
 
     /// The crew mascot: bubble-helmet astronaut in a white suit with coloured trim, front three-quarter view.
-    /// Origin is the point between the feet; `right` flips the facing.
+    /// Origin is the point between the feet; `right` flips the facing, and `facing` adjusts shoulder depth in side profile.
     static func astronaut(_ ctx: GraphicsContext, at p: CGPoint, right: Bool, walk: Double, moving: Bool,
-                          trim: Color = Theme.orange, scale: CGFloat = 1) {
+                          facing: Double = -.pi / 3, trim: Color = Theme.orange, scale: CGFloat = 1) {
         var c = ctx
         c.translateBy(x: p.x, y: p.y)
         c.scaleBy(x: right ? scale : -scale, y: scale)
-        let swing = moving ? CGFloat(sin(walk)) * 4 : 0
+        let swing = moving ? CGFloat(sin(walk)) * 4 : CGFloat(sin(walk * 0.35)) * 0.45
         let bob = moving ? -abs(CGFloat(cos(walk))) * 2.5 : CGFloat(sin(walk * 0.25)) * 0.8
+        // 0 = full front/back 3/4 stance (both shoulders wide); 1 = pure horizontal side profile (far shoulder tucked behind chest).
+        let profile = moving ? pow(CGFloat(abs(cos(facing))), 2) : 0.15
         let suit = Color(hex: 0xEEF1FA), shade = Color(hex: 0xC5CCE0)
 
         c.fill(Path(ellipseIn: CGRect(x: -19, y: -5, width: 38, height: 10)), with: .color(Theme.ink.opacity(0.35)))
@@ -51,6 +53,14 @@ enum Art {
             inked(c, Path(roundedRect: CGRect(x: x - 1, y: -4 + s * 0.5 + bob * 0.3, width: 11, height: 5), cornerRadius: 2.5), trim, line: 2.5)
         }
         c.translateBy(x: 0, y: bob)
+
+        // Far (leading) arm: drawn BEHIND the torso so the chest naturally occludes its backswing and side profile.
+        var farArm = c
+        farArm.translateBy(x: 13.5 - profile * 5.5, y: -33)
+        farArm.rotate(by: .degrees(-15 * Double(1 - profile * 0.6) + Double(swing) * 6.5))
+        inked(farArm, Path(roundedRect: CGRect(x: -4, y: 0, width: 8, height: 14.5), cornerRadius: 4), shade, line: 2.5)
+        inked(farArm, circle(CGPoint(x: 0, y: 14.5), 3.4), trim, line: 2)
+
         // Backpack (behind), body, chest unit
         inked(c, Path(roundedRect: CGRect(x: -24, y: -40, width: 15, height: 26), cornerRadius: 5), trim)
         inked(c, Path(roundedRect: CGRect(x: -23, y: -36, width: 6, height: 7), cornerRadius: 2), Theme.snow, line: 2)
@@ -59,12 +69,13 @@ enum Art {
         inked(c, Path(roundedRect: CGRect(x: 0, y: -31, width: 11, height: 9), cornerRadius: 3), Theme.screen, line: 2)
         c.fill(circle(CGPoint(x: 3.5, y: -26.5), 1.6), with: .color(Theme.green))
         c.fill(circle(CGPoint(x: 7.5, y: -26.5), 1.6), with: .color(Theme.red))
-        // Front arm swings opposite the front leg
-        var arm = c
-        arm.translateBy(x: 12, y: -33)
-        arm.rotate(by: .degrees(Double(-swing) * 5))
-        inked(arm, Path(roundedRect: CGRect(x: -4, y: 0, width: 8, height: 15), cornerRadius: 4), suit, line: 2.5)
-        inked(arm, circle(CGPoint(x: 0, y: 15), 3.5), trim, line: 2)
+
+        // Near (trailing) arm: drawn IN FRONT of the torso on the near shoulder, swinging opposite the far arm.
+        var nearArm = c
+        nearArm.translateBy(x: -10.5 + profile * 4.5, y: -33)
+        nearArm.rotate(by: .degrees(8 * Double(1 - profile) - Double(swing) * 6.5))
+        inked(nearArm, Path(roundedRect: CGRect(x: -4, y: 0, width: 8, height: 15), cornerRadius: 4), suit, line: 2.5)
+        inked(nearArm, circle(CGPoint(x: 0, y: 15), 3.5), trim, line: 2)
         // Collar, bubble helmet with a face inside, antenna
         inked(c, Path(roundedRect: CGRect(x: -12, y: -42, width: 26, height: 7), cornerRadius: 3.5), trim, line: 2.5)
         let head = CGPoint(x: 2, y: -56)
@@ -138,26 +149,43 @@ enum Art {
 /// Navy space with twinkling sparkles; the shared backdrop for lobby and Mission Control.
 struct SpaceBackdrop: View {
     var drift = 1.0
+    private static let stars: [(x: CGFloat, y0: CGFloat, z: CGFloat, sparkle: Bool)] = {
+        var rng = SeededRNG(state: 11)
+        return (0..<110).map { i in
+            (.random(in: 0...1, using: &rng),
+             .random(in: 0...1, using: &rng),
+             .random(in: 0.3...1, using: &rng),
+             i % 9 == 0)
+        }
+    }()
+
     var body: some View {
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 ctx.fill(Path(CGRect(origin: .zero, size: size)),
                          with: .linearGradient(Gradient(colors: [Theme.bg2, Theme.bg, Theme.bg]),
                                                startPoint: .zero, endPoint: CGPoint(x: size.width * 0.3, y: size.height)))
-                var rng = SeededRNG(state: 11)
-                for i in 0..<110 {
-                    let x = CGFloat.random(in: 0...1, using: &rng) * size.width
-                    let y0 = CGFloat.random(in: 0...1, using: &rng)
-                    let z = CGFloat.random(in: 0.3...1, using: &rng)
-                    let y = (y0 * size.height + CGFloat(t * 6 * drift) * z).truncatingRemainder(dividingBy: size.height)
+                var dim = Path(), mid = Path(), bright = Path()
+                for (i, s) in Self.stars.enumerated() {
+                    let x = s.x * size.width
+                    let rawY = (s.y0 * size.height + CGFloat(t * 6 * drift) * s.z).truncatingRemainder(dividingBy: max(size.height, 1))
+                    let y = rawY < 0 ? rawY + size.height : rawY
                     let tw = 0.45 + 0.55 * abs(sin(t * 1.3 + Double(i)))
-                    if i % 9 == 0 {
-                        Art.sparkle(ctx, at: CGPoint(x: x, y: y), r: 5 * z * CGFloat(tw), color: Theme.snow.opacity(0.9))
+                    if s.sparkle {
+                        Art.sparkle(ctx, at: CGPoint(x: x, y: y), r: 5 * s.z * CGFloat(tw), color: Theme.snow.opacity(0.9))
                     } else {
-                        ctx.fill(Art.circle(CGPoint(x: x, y: y), 1.2 * z), with: .color(Theme.snow.opacity(0.35 + 0.5 * tw * Double(z))))
+                        let r = 1.2 * s.z
+                        let rect = CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)
+                        let alpha = 0.35 + 0.5 * tw * Double(s.z)
+                        if alpha < 0.52 { dim.addEllipse(in: rect) }
+                        else if alpha < 0.70 { mid.addEllipse(in: rect) }
+                        else { bright.addEllipse(in: rect) }
                     }
                 }
+                ctx.fill(dim, with: .color(Theme.snow.opacity(0.42)))
+                ctx.fill(mid, with: .color(Theme.snow.opacity(0.62)))
+                ctx.fill(bright, with: .color(Theme.snow.opacity(0.82)))
             }
         }
         .ignoresSafeArea()
@@ -168,7 +196,7 @@ struct SpaceBackdrop: View {
 struct AstronautBadge: View {
     var trim: Color = Theme.orange
     var body: some View {
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 24)) { tl in
             Canvas { ctx, size in
                 Art.astronaut(ctx, at: CGPoint(x: size.width / 2 - 2, y: size.height - 6), right: true,
                               walk: tl.date.timeIntervalSinceReferenceDate * 4, moving: false, trim: trim,
@@ -181,7 +209,7 @@ struct AstronautBadge: View {
 struct ShipBadge: View {
     var flame = 0.3
     var body: some View {
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 24)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 let bob = CGFloat(sin(t * 1.6)) * size.height * 0.03

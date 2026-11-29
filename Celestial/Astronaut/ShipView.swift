@@ -4,7 +4,9 @@ import SwiftUI
 struct ShipView: View {
     @Environment(Mission.self) private var mission
     let ship: Ship
+    #if targetEnvironment(simulator) || !os(iOS)
     @FocusState private var focused: Bool
+    #endif
     @State private var flash = false
     private static let rail: CGFloat = 206
 
@@ -31,38 +33,47 @@ struct ShipView: View {
             if let s = ship.open {
                 ConsoleOverlay(station: s, ship: ship).transition(.scale(scale: 0.92).combined(with: .opacity))
             }
+            OverheatVignette(remaining: ship.remaining, active: ship.phase == .playing)
             if ship.phase != .playing { EndScreen(status: ship.status(rate: mission.rate)) }
         }
         .ignoresSafeArea(.keyboard)
         .animation(.snappy(duration: 0.25), value: ship.open)
         .animation(.easeInOut, value: ship.phase)
+        #if targetEnvironment(simulator) || !os(iOS)
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(phases: [.down, .up]) { press in     // hardware keyboard still works (simulator, BT keyboards)
-            guard ship.open == nil else { return .ignored }
+        .onKeyPress(phases: [.down, .up]) { press in     // hardware keyboard for simulator / Mac
+            if ship.open != nil {
+                if press.phase == .down, press.key == .escape { ship.open = nil; return .handled }
+                return .ignored
+            }
             if let dir = Self.dir(for: press) {
                 if press.phase == .down { ship.keys.insert(dir) } else { ship.keys.remove(dir) }
                 return .handled
             }
-            if press.phase == .down, press.characters == "e" || press.key == .space { ship.use(); return .handled }
+            if press.phase == .down, press.characters.lowercased() == "e" || press.key == .space { ship.use(); return .handled }
             return .ignored
         }
         .onAppear { focused = true }
+        #endif
         .onChange(of: ship.open) { _, open in
+            #if targetEnvironment(simulator) || !os(iOS)
             if open == nil { focused = true }
+            #endif
             if ship.phase == .playing { Sound.play(open == nil ? .close : .open) }
         }
-        .onChange(of: ship.solved.count) { Sound.play(.seal) }
+        .onChange(of: ship.solved.count) { old, new in if new > old { Sound.play(.seal) } }
         .onChange(of: ship.phase) { _, p in if p != .playing { Sound.play(p == .won ? .win : .lose) } }
         .onChange(of: ship.nearby) { _, n in if n != nil { Sound.play(.tap) } }
-        .onChange(of: ship.strikes) {
+        .onChange(of: ship.strikes) { old, new in
+            guard new > old else { return }
             Sound.play(.strike)
             flash = true
             withAnimation(.easeOut(duration: 0.6)) { flash = false }
         }
-        .sensoryFeedback(.error, trigger: ship.strikes)
-        .sensoryFeedback(.success, trigger: ship.solved.count)
+        .sensoryFeedback(.error, trigger: ship.strikes) { old, new in new > old }
+        .sensoryFeedback(.success, trigger: ship.solved.count) { old, new in new > old }
         .sensoryFeedback(.selection, trigger: ship.nearby)
         .persistentSystemOverlays(.hidden)
     }
@@ -152,6 +163,12 @@ private struct Joystick: View {
                     withAnimation(.spring(duration: 0.25, bounce: 0.4)) { knob = .zero }
                 }
         )
+        .onChange(of: ship.open) { _, open in
+            if open != nil {
+                active = false
+                knob = .zero
+            }
+        }
     }
 }
 
@@ -209,7 +226,7 @@ private struct DeckCanvas: View {
 
     var body: some View {
         // Read observed state here so SwiftUI re-renders the canvas every tick.
-        let pos = ship.pos, t = ship.time, right = ship.faceRight, moving = ship.moving
+        let pos = ship.pos, t = ship.time, right = ship.faceRight, moving = ship.moving, facing = ship.facing
         let solved = ship.solved, near = ship.nearby, urgency = 1 - ship.remaining / Tuning.shipTime
         let zoom: CGFloat = 0.74
 
@@ -217,6 +234,8 @@ private struct DeckCanvas: View {
             ctx.fill(Path(CGRect(origin: .zero, size: size)),
                      with: .linearGradient(Gradient(colors: [Theme.bg2, Theme.bg]), startPoint: .zero, endPoint: CGPoint(x: size.width * 0.4, y: size.height)))
             // Stars stretch into streaks as β → 1: the ship is visibly relativistic.
+            var dim = Path(), mid = Path(), bright = Path()
+            let streakBase = CGFloat(0.5 + beta * 60)
             for (i, s) in Self.stars.enumerated() {
                 let x = wrap(s.x * size.width - pos.x * 0.12 * s.z, size.width)
                 let y = wrap(s.y * size.height + CGFloat(t * (20 + 600 * beta)) * s.z - pos.y * 0.12 * s.z, size.height)
@@ -224,11 +243,14 @@ private struct DeckCanvas: View {
                     Art.sparkle(ctx, at: CGPoint(x: x, y: y), r: 4 * s.z * CGFloat(0.6 + 0.4 * abs(sin(t * 1.5 + Double(i)))), color: Theme.snow.opacity(0.85))
                     continue
                 }
-                var p = Path()
-                p.move(to: CGPoint(x: x, y: y))
-                p.addLine(to: CGPoint(x: x, y: y - CGFloat(0.5 + beta * 60) * s.z))
-                ctx.stroke(p, with: .color(Theme.snow.opacity(0.3 + 0.55 * Double(s.z))), style: StrokeStyle(lineWidth: 2.2 * s.z, lineCap: .round))
+                let p1 = CGPoint(x: x, y: y), p2 = CGPoint(x: x, y: y - streakBase * s.z)
+                if s.z < 0.50 { dim.move(to: p1); dim.addLine(to: p2) }
+                else if s.z < 0.78 { mid.move(to: p1); mid.addLine(to: p2) }
+                else { bright.move(to: p1); bright.addLine(to: p2) }
             }
+            ctx.stroke(dim, with: .color(Theme.snow.opacity(0.50)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
+            ctx.stroke(mid, with: .color(Theme.snow.opacity(0.68)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+            ctx.stroke(bright, with: .color(Theme.snow.opacity(0.84)), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
 
             ctx.translateBy(x: size.width / 2, y: size.height / 2)
             ctx.scaleBy(x: zoom, y: zoom)
@@ -253,7 +275,7 @@ private struct DeckCanvas: View {
                     }
                 }
             }
-            sprites.append((feet.y, { Art.astronaut($0, at: feet, right: right, walk: t * 14, moving: moving, scale: 0.88) }))
+            sprites.append((feet.y, { Art.astronaut($0, at: feet, right: right, walk: t * 14, moving: moving, facing: facing, scale: 0.88) }))
             for s in sprites.sorted(by: { $0.y < $1.y }) { s.draw(ctx) }
         }
     }
@@ -366,8 +388,20 @@ private enum DeckArt {
     }
 
     static let floors: [(rect: CGRect, look: Look, pattern: Path)] =
-        Deck.corridors.map { ($0, corridorLook, pattern(corridorLook, in: $0)) }
-        + Deck.rooms.map { r in let l = looks[r.name] ?? corridorLook; return (r.rect, l, pattern(l, in: r.rect)) }
+        Deck.corridors.map { ($0, corridorLook, pattern(corridorLook, in: $0).intersection(Path($0))) }
+        + Deck.rooms.map { r in let l = looks[r.name] ?? corridorLook; return (r.rect, l, pattern(l, in: r.rect).intersection(Path(r.rect))) }
+
+    static let wallOuterPath: Path = {
+        var p = Path()
+        for r in Deck.walkable { p.addRoundedRect(in: r.insetBy(dx: -14, dy: -14), cornerSize: CGSize(width: 16, height: 16)) }
+        return p
+    }()
+
+    static let wallInnerPath: Path = {
+        var p = Path()
+        for r in Deck.walkable { p.addRect(r) }
+        return p
+    }()
 
     /// Subtracts covered spans from a 1-D range.
     static func spans(_ a: ClosedRange<CGFloat>, minus cuts: [ClosedRange<CGFloat>]) -> [ClosedRange<CGFloat>] {
@@ -420,7 +454,49 @@ private enum DeckArt {
         return out
     }()
 
-    // MARK: Layers
+    static let doorBasePath: Path = {
+        var p = Path()
+        for d in doors { p.addRect(d) }
+        return p
+    }()
+
+    static let doorStripesPath: Path = {
+        var out = Path()
+        for d in doors {
+            var stripes = Path()
+            let long = max(d.width, d.height)
+            for k in stride(from: CGFloat(-20), to: long + 20, by: 16) {
+                var s = Path()
+                if d.width > d.height {
+                    s.addLines([CGPoint(x: d.minX + k, y: d.maxY), CGPoint(x: d.minX + k + 10, y: d.minY),
+                                CGPoint(x: d.minX + k + 18, y: d.minY), CGPoint(x: d.minX + k + 8, y: d.maxY)])
+                } else {
+                    s.addLines([CGPoint(x: d.minX, y: d.minY + k), CGPoint(x: d.maxX, y: d.minY + k + 10),
+                                CGPoint(x: d.maxX, y: d.minY + k + 18), CGPoint(x: d.minX, y: d.minY + k + 8)])
+                }
+                s.closeSubpath()
+                stripes.addPath(s)
+            }
+            out.addPath(stripes.intersection(Path(d)))
+        }
+        return out
+    }()
+
+    static let staticCables: [(path: Path, color: Color)] = [
+        (cablePath([CGPoint(x: 200, y: 885), CGPoint(x: 190, y: 960), CGPoint(x: 120, y: 980), CGPoint(x: 60, y: 1030)]), Theme.red),
+        (cablePath([CGPoint(x: 250, y: 885), CGPoint(x: 260, y: 990), CGPoint(x: 200, y: 1035)]), Theme.amber),
+        (cablePath([CGPoint(x: 85, y: 440), CGPoint(x: 70, y: 390), CGPoint(x: 110, y: 365)]), Theme.cyan),
+    ]
+
+    private static func cablePath(_ pts: [CGPoint]) -> Path {
+        var p = Path()
+        p.move(to: pts[0])
+        for i in 1..<pts.count {
+            let a = pts[i - 1], b = pts[i]
+            p.addQuadCurve(to: b, control: CGPoint(x: (a.x + b.x) / 2 + (b.y - a.y) * 0.25, y: (a.y + b.y) / 2 - (b.x - a.x) * 0.25))
+        }
+        return p
+    }
 
     static func exterior(_ ctx: GraphicsContext, t: Double, beta: Double) {
         // Engine plumes grow with ship speed.
@@ -456,59 +532,45 @@ private enum DeckArt {
     }
 
     static func interior(_ ctx: GraphicsContext, t: Double) {
-        let all = Deck.walkable
         // Wall mass (seen from above) and its outline; inner outlines get covered by later fills.
-        for r in all { ctx.stroke(Path(roundedRect: r.insetBy(dx: -14, dy: -14), cornerRadius: 16), with: .color(Theme.ink), lineWidth: 6) }
-        for r in all { ctx.fill(Path(roundedRect: r.insetBy(dx: -14, dy: -14), cornerRadius: 16), with: .color(Color(hex: 0x2E3654))) }
-        for r in all { ctx.stroke(Path(r), with: .color(Theme.ink), lineWidth: 6) }
-        // Floors: corridors first, rooms on top so doorways open cleanly.
+        ctx.stroke(wallOuterPath, with: .color(Theme.ink), lineWidth: 6)
+        ctx.fill(wallOuterPath, with: .color(Color(hex: 0x2E3654)))
+        ctx.stroke(wallInnerPath, with: .color(Theme.ink), lineWidth: 6)
+        // Floors: corridors first, rooms on top so doorways open cleanly (pre-clipped, zero offscreen layers).
         for f in floors {
             ctx.fill(Path(f.rect), with: .color(f.look.floor))
-            ctx.drawLayer { l in
-                l.clip(to: Path(f.rect))
-                l.fill(f.pattern, with: .color(f.look.seam))
-            }
+            ctx.fill(f.pattern, with: .color(f.look.seam))
         }
-        // Doorway hazard strips.
-        for d in doors {
-            ctx.fill(Path(d), with: .color(Theme.amber))
-            ctx.drawLayer { l in
-                l.clip(to: Path(d))
-                let long = max(d.width, d.height)
-                for k in stride(from: CGFloat(-20), to: long + 20, by: 16) {
-                    var s = Path()
-                    if d.width > d.height { s.addLines([CGPoint(x: d.minX + k, y: d.maxY), CGPoint(x: d.minX + k + 10, y: d.minY), CGPoint(x: d.minX + k + 18, y: d.minY), CGPoint(x: d.minX + k + 8, y: d.maxY)]) }
-                    else { s.addLines([CGPoint(x: d.minX, y: d.minY + k), CGPoint(x: d.maxX, y: d.minY + k + 10), CGPoint(x: d.maxX, y: d.minY + k + 18), CGPoint(x: d.minX, y: d.minY + k + 8)]) }
-                    s.closeSubpath()
-                    l.fill(s, with: .color(Theme.ink))
-                }
-            }
-        }
+        // Doorway hazard strips (pre-clipped into two single paths).
+        ctx.fill(doorBasePath, with: .color(Theme.amber))
+        ctx.fill(doorStripesPath, with: .color(Theme.ink))
         // Back walls with a lit cap, panel seams, accent stripe and baseboard.
+        var allSeams = Path(), allEdges = Path()
         for w in walls {
             let r = w.rect
             ctx.fill(Path(r), with: .color(w.look.wall))
             ctx.fill(Path(CGRect(x: r.minX, y: r.minY, width: r.width, height: 7)), with: .color(.white.opacity(0.18)))
             if let tint = w.tint { ctx.fill(Path(CGRect(x: r.minX, y: r.minY + 13, width: r.width, height: 4)), with: .color(tint.opacity(0.9))) }
-            var seams = Path()
-            for x in stride(from: r.minX + 44, to: r.maxX - 10, by: 44) { seams.move(to: CGPoint(x: x, y: r.minY + 7)); seams.addLine(to: CGPoint(x: x, y: r.maxY)) }
-            ctx.stroke(seams, with: .color(Theme.ink.opacity(0.3)), lineWidth: 2)
+            for x in stride(from: r.minX + 44, to: r.maxX - 10, by: 44) { allSeams.move(to: CGPoint(x: x, y: r.minY + 7)); allSeams.addLine(to: CGPoint(x: x, y: r.maxY)) }
             ctx.fill(Path(CGRect(x: r.minX, y: r.maxY - 5, width: r.width, height: 5)), with: .color(Theme.ink.opacity(0.45)))
-            var edge = Path()
-            edge.move(to: CGPoint(x: r.minX, y: r.minY)); edge.addLine(to: CGPoint(x: r.minX, y: r.maxY))
-            edge.move(to: CGPoint(x: r.maxX, y: r.minY)); edge.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-            edge.move(to: CGPoint(x: r.minX, y: r.maxY)); edge.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-            ctx.stroke(edge, with: .color(Theme.ink), lineWidth: 3)
+            allEdges.move(to: CGPoint(x: r.minX, y: r.minY)); allEdges.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+            allEdges.move(to: CGPoint(x: r.maxX, y: r.minY)); allEdges.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+            allEdges.move(to: CGPoint(x: r.minX, y: r.maxY)); allEdges.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
         }
+        ctx.stroke(allSeams, with: .color(Theme.ink.opacity(0.3)), lineWidth: 2)
+        ctx.stroke(allEdges, with: .color(Theme.ink), lineWidth: 3)
         // Cockpit window across the navigation wall.
         let win = CGRect(x: 360, y: 44, width: 180, height: 22)
         Art.inked(ctx, Path(roundedRect: win, cornerRadius: 8), Theme.bg, line: 3)
         ctx.drawLayer { l in
             l.clip(to: Path(roundedRect: win, cornerRadius: 8))
+            var stars = Path()
             for i in 0..<14 {
                 let x = win.minX + CGFloat((Double(i) * 37 + t * 40).truncatingRemainder(dividingBy: Double(win.width)))
-                l.fill(Art.circle(CGPoint(x: x, y: win.minY + CGFloat(4 + (i * 7) % 15)), 1.4), with: .color(Theme.snow))
+                let y = win.minY + CGFloat(4 + (i * 7) % 15)
+                stars.addEllipse(in: CGRect(x: x - 1.4, y: y - 1.4, width: 2.8, height: 2.8))
             }
+            l.fill(stars, with: .color(Theme.snow))
             l.fill(Path(CGRect(x: win.minX + 20, y: win.minY, width: 14, height: win.height)), with: .color(.white.opacity(0.12)))
         }
         // Room names stencilled on the floor.
@@ -517,20 +579,10 @@ private enum DeckArt {
                      at: CGPoint(x: room.rect.midX, y: room.rect.maxY - 18))
         }
         // Floor cables in electrical / comms.
-        cable(ctx, [CGPoint(x: 200, y: 885), CGPoint(x: 190, y: 960), CGPoint(x: 120, y: 980), CGPoint(x: 60, y: 1030)], Theme.red)
-        cable(ctx, [CGPoint(x: 250, y: 885), CGPoint(x: 260, y: 990), CGPoint(x: 200, y: 1035)], Theme.amber)
-        cable(ctx, [CGPoint(x: 85, y: 440), CGPoint(x: 70, y: 390), CGPoint(x: 110, y: 365)], Theme.cyan)
-    }
-
-    static func cable(_ ctx: GraphicsContext, _ pts: [CGPoint], _ c: Color) {
-        var p = Path()
-        p.move(to: pts[0])
-        for i in 1..<pts.count {
-            let a = pts[i - 1], b = pts[i]
-            p.addQuadCurve(to: b, control: CGPoint(x: (a.x + b.x) / 2 + (b.y - a.y) * 0.25, y: (a.y + b.y) / 2 - (b.x - a.x) * 0.25))
+        for c in staticCables {
+            ctx.stroke(c.path, with: .color(Theme.ink), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+            ctx.stroke(c.path, with: .color(c.color), style: StrokeStyle(lineWidth: 5, lineCap: .round))
         }
-        ctx.stroke(p, with: .color(Theme.ink), style: StrokeStyle(lineWidth: 9, lineCap: .round))
-        ctx.stroke(p, with: .color(c), style: StrokeStyle(lineWidth: 5, lineCap: .round))
     }
 
     // MARK: Props (depth-sorted with the astronaut)
@@ -706,7 +758,7 @@ private enum DeckArt {
         let ring = Art.circle(c, 96)
         ctx.stroke(ring, with: .color(Theme.ink), lineWidth: 16)
         ctx.stroke(ring, with: .color(Theme.amber), style: StrokeStyle(lineWidth: 10, dash: [16, 14], dashPhase: CGFloat(t * 12)))
-        if near { highlight(ctx, Art.circle(c, 112), t: t) }
+        if near { highlight(ctx, Art.circle(c, 106), t: t) }
         // Pedestal and lock lamps.
         Art.inked(ctx, Hexagon().path(in: CGRect(x: c.x - 64, y: c.y - 30, width: 128, height: 74)), Color(hex: 0x39405E), line: 4)
         Art.inked(ctx, Hexagon().path(in: CGRect(x: c.x - 52, y: c.y - 26, width: 104, height: 56)), Theme.panelHi, line: 3)

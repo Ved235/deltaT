@@ -67,17 +67,9 @@ extension View {
         self.padding(padding).background(Slab(fill: fill, radius: radius)).padding(.bottom, 5)
     }
 
-    /// Cartoon outlined text: ink stroke on all sides plus a hard drop.
+    /// Cartoon hard drop shadow (single pass instead of 5 stacked offscreen shadows).
     func inked(_ w: CGFloat = 2, drop: CGFloat = 3) -> some View {
-        self.shadow(color: Theme.ink, radius: 0, x: w, y: 0).shadow(color: Theme.ink, radius: 0, x: -w, y: 0)
-            .shadow(color: Theme.ink, radius: 0, x: 0, y: w).shadow(color: Theme.ink, radius: 0, x: 0, y: -w)
-            .shadow(color: Theme.ink, radius: 0, x: 0, y: drop)
-    }
-
-    /// Manga print shading (screentone dots, hatching, cross-hatching) from `Manga.metal`.
-    /// `lo`/`hi`: the luminance range of this surface, mapped from full shadow to fully lit.
-    func mangaTone(spacing: CGFloat = 4.5, strength: Double = 1, lo: Double, hi: Double, ink: Color = Theme.ink) -> some View {
-        colorEffect(ShaderLibrary.mangaTone(.float(spacing), .float(strength), .float(lo), .float(hi), .color(ink)))
+        self.shadow(color: Theme.ink, radius: 0, x: 0, y: drop)
     }
 
     func caption(_ tint: Color = Theme.snow.opacity(0.6)) -> some View { font(Theme.font(11, .heavy)).foregroundStyle(tint).kerning(1.2) }
@@ -335,8 +327,12 @@ struct RangePanel: View {
                     if !mission.sensorRanging {
                         Slider(value: Binding(get: { mission.distance }, set: { mission.setDistance($0) }), in: Tuning.rangeSpan)
                             .tint(tint)
+                        Toggle(isOn: Binding(get: { mission.debugAligned }, set: { mission.setDebugAligned($0) })) {
+                            Text("PHONES ALIGNED (DEBUG)").caption()
+                        }
+                        .tint(Theme.green)
                     }
-                    if mission.uwbAvailable {
+                    if mission.bothHaveUWB {
                         Toggle(isOn: Binding(get: { mission.sensorRanging }, set: { mission.useSensor($0) })) {
                             Text("UWB SENSOR").caption()
                         }
@@ -426,6 +422,59 @@ struct EndScreen: View {
             Text(k).caption()
             Spacer()
             Text(v).font(Theme.font(15, .black)).foregroundStyle(Theme.snow).monospacedDigit()
+        }
+    }
+}
+
+/// Red thermal border/vignette that intensifies and pulses around screen edges as the ship clock runs down.
+struct OverheatVignette: View {
+    let remaining: Double
+    let active: Bool
+
+    /// Normalized heat 0...1: starts building gradually past ~75% clock, ramps up steeply in the final 2 minutes.
+    private var heat: Double {
+        guard active else { return 0 }
+        let elapsed = min(max(1 - remaining / Tuning.shipTime, 0), 1)
+        let base = max(0, (elapsed - 0.20) / 0.80)
+        let critical = remaining < 90 ? (1 - max(remaining, 0) / 90) * 0.38 : 0
+        return min(1, pow(base, 1.55) * 0.72 + critical)
+    }
+
+    var body: some View {
+        let h = heat
+        if h > 0.01 {
+            TimelineView(.animation(minimumInterval: 1 / 20)) { tl in
+                let t = tl.date.timeIntervalSinceReferenceDate
+                let pulse = 0.82 + 0.18 * sin(t * (2.2 + 5.5 * h))
+                let level = min(1, h * pulse)
+                let spread = 34 + 90 * level
+                ZStack {
+                    // Edge-hugging thermal gradients on all four sides (keeps centre clear)
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [Theme.red.opacity(0.62 * level), Theme.orange.opacity(0.22 * level), .clear],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: spread)
+                        Spacer(minLength: 0)
+                        LinearGradient(colors: [.clear, Theme.orange.opacity(0.22 * level), Theme.red.opacity(0.62 * level)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: spread)
+                    }
+                    HStack(spacing: 0) {
+                        LinearGradient(colors: [Theme.red.opacity(0.58 * level), Theme.orange.opacity(0.18 * level), .clear],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: spread)
+                        Spacer(minLength: 0)
+                        LinearGradient(colors: [.clear, Theme.orange.opacity(0.18 * level), Theme.red.opacity(0.58 * level)],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: spread)
+                    }
+                    // Crisp inner heat rim around the display
+                    Rectangle()
+                        .strokeBorder(Theme.red.opacity(0.35 + 0.55 * level), lineWidth: 3 + 5 * level)
+                }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
         }
     }
 }

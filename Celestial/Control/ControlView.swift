@@ -4,7 +4,6 @@ struct ControlView: View {
     @Environment(Mission.self) private var mission
     let manual: Manual
     @State private var query = ""
-    @State private var tilt = Tilt()
 
     private var results: [Page] {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
@@ -13,7 +12,7 @@ struct ControlView: View {
 
     var body: some View {
         ZStack {
-            SpaceBackdrop(drift: 1 / mission.remote.rate)
+            SpaceBackdrop(drift: 1 / max(mission.remote.rate, 0.1))
             VStack(spacing: 10) {
                 Telemetry(status: mission.remote)
                 RangePanel()
@@ -34,25 +33,23 @@ struct ControlView: View {
                 }
                 .scrollIndicators(.hidden)
                 if let page = manual.pages[safe: mission.page] {
-                    ManualCard(page: page, tilt: tilt).id(page.id).transition(.asymmetric(insertion: .move(edge: .trailing), removal: .opacity))
+                    ManualCard(page: page).id(page.id)
                 }
             }
             .padding(.horizontal, 14)
+            OverheatVignette(remaining: mission.remote.remaining, active: mission.remote.phase == .playing)
             if mission.remote.phase != .playing { EndScreen(status: mission.remote) }
         }
         .foregroundStyle(Theme.snow)
         .environment(mission.glitch)
-        .animation(.snappy, value: mission.page)
         .animation(.easeInOut, value: mission.remote.phase)
         .onChange(of: query) { if let first = results.first, !results.contains(where: { $0.id == mission.page }) { mission.page = first.id } }
-        .onAppear { tilt.start() }
-        .onDisappear { tilt.stop() }
-        .onChange(of: mission.remote.strikes) { Sound.play(.strike) }
-        .onChange(of: mission.remote.solved.count) { Sound.play(.seal) }
+        .onChange(of: mission.remote.strikes) { old, new in if new > old { Sound.play(.strike) } }
+        .onChange(of: mission.remote.solved.count) { old, new in if new > old { Sound.play(.seal) } }
         .onChange(of: mission.remote.phase) { _, p in if p != .playing { Sound.play(p == .won ? .win : .lose) } }
         .onChange(of: mission.page) { Sound.play(.page) }
-        .sensoryFeedback(.error, trigger: mission.remote.strikes)
-        .sensoryFeedback(.success, trigger: mission.remote.solved.count)
+        .sensoryFeedback(.error, trigger: mission.remote.strikes) { old, new in new > old }
+        .sensoryFeedback(.success, trigger: mission.remote.solved.count) { old, new in new > old }
     }
 }
 
@@ -103,10 +100,10 @@ private struct ChapterTab: View {
     }
 }
 
-/// Manual page on a clipboard; device tilt adds a little parallax.
+/// Manual page on a clipboard (flat 2D rendering, no 3D perspective or custom Metal shaders).
 private struct ManualCard: View {
+    @Environment(Mission.self) private var mission
     let page: Page
-    let tilt: Tilt
 
     var body: some View {
         ScrollView {
@@ -118,6 +115,9 @@ private struct ManualCard: View {
                     Text(page.title).font(Theme.display(17)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.7)
                 }
                 Rectangle().fill(Theme.ink.opacity(0.15)).frame(height: 2)
+                if page.id == 1 && !mission.remote.solved.contains(.comms) {
+                    CommsAlignmentBox(onPaper: true)
+                }
                 ForEach(page.blocks.indices, id: \.self) { BlockView(block: page.blocks[$0]) }
             }
             .padding(.horizontal, 18).padding(.top, 26).padding(.bottom, 18)
@@ -128,25 +128,15 @@ private struct ManualCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .background(Slab(fill: Theme.paper, radius: 20, line: 3.5, drop: 6))
         .overlay(alignment: .top) { Clip().offset(y: -12) }
-        .rotation3DEffect(.degrees(tilt.pitch * 4), axis: (x: 1, y: 0, z: 0), perspective: 0.4)
-        .rotation3DEffect(.degrees(tilt.roll * 5), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
         .padding(.top, 12).padding(.bottom, 8)
     }
 }
 
-/// Manual paper: a warm desk-lamp pool near the top, falling off toward the edges, with the falloff
-/// printed as manga screentone and hatching (`Manga.metal`) so the page reads as printed paper.
+/// Lightweight flat paper fill without Metal shaders or offscreen rasterization buffers.
 private struct PaperSheet: View {
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [Theme.paper, Theme.paper2], startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Color(hex: 0xFFC27A).opacity(0.10), .clear], center: UnitPoint(x: 0.45, y: 0.12), startRadius: 0, endRadius: 380)
-            RadialGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.18), location: 0.75), .init(color: .black.opacity(0.42), location: 1)],
-                           center: UnitPoint(x: 0.45, y: 0.2), startRadius: 0, endRadius: 560)
-        }
-        .compositingGroup()
-        .mangaTone(spacing: 4, strength: 0.85, lo: 0.36, hi: 0.66, ink: Color(hex: 0x2A2520))
-        .allowsHitTesting(false)
+        LinearGradient(colors: [Theme.paper, Theme.paper2], startPoint: .top, endPoint: .bottom)
+            .allowsHitTesting(false)
     }
 }
 
@@ -295,29 +285,13 @@ private struct TokNoise: View {
     }
 }
 
-/// RGB-split, jitter and flicker: the "signal decay" look for glitched tokens, printed on paper.
+/// Single-pass corrupted token stand-in (no triple RGB duplication or offscreen compositingGroup).
 private struct Chroma: View {
     let kind: Tok.Kind
     let seed: UInt64
 
     var body: some View {
-        var rng = SeededRNG(state: seed ^ 0x5DEE_CE66_D1CE_4E5B)
-        let split = CGFloat.random(in: 1.5...3.5, using: &rng)
-        let jitter = CGSize(width: .random(in: -2.5...2.5, using: &rng), height: .random(in: -1...1, using: &rng))
-        let flicker = Double.random(in: 0.65...1, using: &rng)
-        let slice = CGFloat.random(in: 0.2...0.8, using: &rng)
-        return ZStack {
-            TokNoise(kind: kind, seed: seed, tint: Theme.pink).offset(x: -split).opacity(0.85)
-            TokNoise(kind: kind, seed: seed, tint: Theme.cyan).offset(x: split).opacity(0.85)
-            TokNoise(kind: kind, seed: seed, tint: Theme.ink).opacity(flicker)
-        }
-        .overlay {
-            GeometryReader { g in
-                Rectangle().fill(Theme.ink.opacity(0.75)).frame(height: 2).offset(y: g.size.height * slice)
-            }
-        }
-        .compositingGroup()
-        .offset(jitter)
+        TokNoise(kind: kind, seed: seed, tint: Theme.ink.opacity(0.85))
     }
 }
 
