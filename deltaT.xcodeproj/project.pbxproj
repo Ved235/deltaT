@@ -7,14 +7,14 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		CE1E57A1000000000000A001 /* Celestial.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Celestial.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CE1E57A1000000000000A001 /* deltaT.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = deltaT.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CE1E57A1000000000000A00F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		CE1E57A1000000000000A002 /* Celestial */ = {
+		CE1E57A1000000000000A002 /* deltaT */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Celestial;
+			path = deltaT;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -33,7 +33,7 @@
 		CE1E57A1000000000000A004 = {
 			isa = PBXGroup;
 			children = (
-				CE1E57A1000000000000A002 /* Celestial */,
+				CE1E57A1000000000000A002 /* deltaT */,
 				CE1E57A1000000000000A00F /* Info.plist */,
 				CE1E57A1000000000000A005 /* Products */,
 			);
@@ -42,7 +42,7 @@
 		CE1E57A1000000000000A005 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				CE1E57A1000000000000A001 /* Celestial.app */,
+				CE1E57A1000000000000A001 /* deltaT.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -50,9 +50,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		CE1E57A1000000000000A006 /* Celestial */ = {
+		CE1E57A1000000000000A006 /* deltaT */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CE1E57A1000000000000A00A /* Build configuration list for PBXNativeTarget "Celestial" */;
+			buildConfigurationList = CE1E57A1000000000000A00A /* Build configuration list for PBXNativeTarget "deltaT" */;
 			buildPhases = (
 				CE1E57A1000000000000A007 /* Sources */,
 				CE1E57A1000000000000A003 /* Frameworks */,
@@ -63,13 +63,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				CE1E57A1000000000000A002 /* Celestial */,
+				CE1E57A1000000000000A002 /* deltaT */,
 			);
-			name = Celestial;
+			name = deltaT;
 			packageProductDependencies = (
 			);
-			productName = Celestial;
-			productReference = CE1E57A1000000000000A001 /* Celestial.app */;
+			productName = deltaT;
+			productReference = CE1E57A1000000000000A001 /* deltaT.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -87,7 +87,7 @@
 					};
 				};
 			};
-			buildConfigurationList = CE1E57A1000000000000A00B /* Build configuration list for PBXProject "Celestial" */;
+			buildConfigurationList = CE1E57A1000000000000A00B /* Build configuration list for PBXProject "deltaT" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -101,7 +101,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				CE1E57A1000000000000A006 /* Celestial */,
+				CE1E57A1000000000000A006 /* deltaT */,
 			);
 		};
 /* End PBXProject section */
@@ -161,6 +161,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -222,7 +223,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		CE1E57A1000000000000A00A /* Build configuration list for PBXNativeTarget "Celestial" */ = {
+		CE1E57A1000000000000A00A /* Build configuration list for PBXNativeTarget "deltaT" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				CE1E57A1000000000000A00E /* Debug */,
@@ -231,7 +232,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		CE1E57A1000000000000A00B /* Build configuration list for PBXProject "Celestial" */ = {
+		CE1E57A1000000000000A00B /* Build configuration list for PBXProject "deltaT" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				CE1E57A1000000000000A00C /* Debug */,

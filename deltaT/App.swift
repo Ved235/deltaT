@@ -4,7 +4,7 @@ import UIKit
 #endif
 
 @main
-struct CelestialApp: App {
+struct DeltaTApp: App {
     #if canImport(UIKit)
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     #endif
